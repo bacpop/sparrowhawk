@@ -28,7 +28,8 @@ jobs:
       - run: cargo fmt --check --manifest-path rust/esm-bridge/Cargo.toml
       - run: cargo fmt --check --manifest-path rust/deacon-bridge/Cargo.toml
 
-  clippy:
+  lint-rust:
+    name: lint rust
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v6
@@ -46,7 +47,8 @@ jobs:
       - run: cargo clippy --manifest-path rust/esm-bridge/Cargo.toml --all-targets -- -D warnings
       - run: cargo clippy --manifest-path rust/deacon-bridge/Cargo.toml --target wasm32-unknown-unknown -- -D warnings
 
-  build:
+  build-deacon:
+    name: build deacon (wasm32)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v6
@@ -106,7 +108,8 @@ jobs:
       - name: Coverage report
         uses: k1LoW/octocov-action@v1
 
-  lint:
+  lint-web:
+    name: lint web
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v6
@@ -121,7 +124,8 @@ jobs:
       - run: npx vue-cli-service lint --no-fix
         working-directory: www
 
-  docs:
+  build-docs:
+    name: build docs
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v6

@@ -1032,7 +1032,7 @@ map of the repository.
       file its first run writes, reviewed and committed.
 - [ ] **CI.** A row in the `tests-wasm` matrix of `.github/workflows/ci.yaml`, whose
       `module` must match the `TESTS` key. An in-tree crate also goes in the `fmt` and
-      `clippy` jobs, in the `tests-rust` matrix, and in `coverage-rust` (its own
+      `lint-rust` jobs, in the `tests-rust` matrix, and in `coverage-rust` (its own
       `cargo llvm-cov … --ignore-run-fail` step and `rust-cache` workspace); add its
       `<crate>.lcov.info` to `.octocov.yml`'s `paths`, and its coverage counts towards
       the threshold.

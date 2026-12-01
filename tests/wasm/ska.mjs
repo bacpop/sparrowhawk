@@ -6,6 +6,16 @@ import { join } from "node:path";
 import { gunzipSync } from "node:zlib";
 import { LocalFile, REPO, fastaRecords, fileFrom, golden, loadPackage, messages, options, report, sha256 } from "./browser.mjs";
 
+// The exported columns follow a hash map's iteration order, which differs between builds (natively,
+// between runs). Like ska's own tests (tests/common/mod.rs, var_hash), compare the headers in order and
+// the columns as a sorted list.
+function orderFreeAlignment(fasta) {
+    const headers = fasta.split("\n").filter((line) => line.startsWith(">"));
+    const sequences = fastaRecords(fasta);
+    const columns = Array.from(sequences[0] ?? "", (_, i) => sequences.map((sequence) => sequence[i]).join(""));
+    return `${headers.join("\n")}\n${columns.sort().join("\n")}`;
+}
+
 const values = options();
 const files = join(REPO, "rust", "ska.rust", "tests", "test_files_in");
 const ecoli = join(REPO, "rust", "sparrowhawk-asm", "tests", "data");
@@ -78,7 +88,7 @@ function alignment(api, inputs) {
             samples: plan.length,
             tips: [...finished.treeTipNames].sort(),
             length: seqs[0].length,
-            alignment: sha256(fasta),
+            alignment: sha256(orderFreeAlignment(fasta)),
             distances: sha256(csv),
         };
     } finally {
