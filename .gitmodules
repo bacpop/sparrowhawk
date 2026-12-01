@@ -21,4 +21,4 @@
 [submodule "rust/mandrake"]
 	path = rust/mandrake
 	url = https://github.com/bacpop/mandrake.rust.git
-	branch = sparrowhawk-dev
+	branch = main
