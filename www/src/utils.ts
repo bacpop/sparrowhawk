@@ -155,15 +155,6 @@ export const formatBytes = (bytes: number): string =>
         ? (bytes / (1024 * 1024 * 1024)).toFixed(2) + " GB"
         : Math.round(bytes / (1024 * 1024)) + " MB";
 
-export const findReadPair = (fileName: string, files: Array<File>): {
-    pairFile: File | undefined,
-    sampleName: string
-} => {
-    const baseName = fileName.replace(regExpWithOneOnly, '');
-    const pairFile = files.find(f => regExpWithTwoOnly.test(f.name));
-    return {pairFile, sampleName: baseName};
-};
-
 export const fastaExtensionsList = ["fa", "fna", "fasta"];
 export const fastqExtensionsList = ["fq", "fnq", "fastq"];
 
@@ -182,77 +173,70 @@ export const fastaExtensionsReg = "\\.(?:" + fastaExtensionsList.join("|") + ")(
 export const fastqExtensionsReg = "\\.(?:" + fastqExtensionsList.join("|") + ")(?:\\.gz)?";
 export const fastxExtensionsReg = "\\.(?:" + fastaExtensionsList.concat(fastqExtensionsList).join("|") + ")(?:\\.gz)?";
 
-export const regExpWithTwoNumbers = new RegExp("_(?:1|2)" + fastqExtensionsReg + "$");
-export const regExpWithOneOnly = new RegExp("_1" + fastqExtensionsReg + "$");
-export const regExpWithTwoOnly = new RegExp("_2" + fastqExtensionsReg + "$");
 export const regExpForAnyFastx = new RegExp(fastxExtensionsReg + "$");
 export const regExpForAnyFasta = new RegExp(fastaExtensionsReg + "$");
+// A FASTQ file name's stem, before its extension and optional `.gz`; the extension's case is ignored.
+const regExpFastqStem = new RegExp("^(.*)" + fastqExtensionsReg + "$", "i");
 
-export const getFilesToProcess = (files: Array<File>) => {
-    const outlist = [];
-    const tmplist: string[] = [];
-    // Global idea: test if it's fasta, if it is, then it is an individual file to process.
-    // Then, if not, test if it ends in 1 or 2 before the extension. If it doesn't, then it's alone as well.
-    // If it does, search for its pair. If it doesn't have one, it's alone. If it has one, it's together.
-    // In this last case, make sure to add it to the tmplist when replacing its extension plus ID.
-    console.log("Length of input list: " + files.length);
-    // console.log(regExpForAnyFasta);
-    // console.log(regExpWithTwoNumbers);
-    for (let i = files.length - 1; i >= 0; i--) {
-        if (regExpForAnyFasta.test(files[i].name)) {
-            console.log("This file is FASTA");
-            outlist.push([i]);
-        } else {
-            // Not FASTA
-            // Does it end on 1 or 2 before extension?
-            console.log("This file is not FASTA");
-            if (regExpWithTwoNumbers.test(files[i].name)) {
-                // Yes, now we have to look for its partner
-                const tmpnam = files[i].name.replace(regExpWithTwoNumbers, "");
-                // check if it is in the tmplist
-                if (tmplist.includes(tmpnam)) {
-                    console.log("General name of file " + files[i].name + " is in the processed list.");
-                    continue;
-                } else {
-                    // search for the other occurrence
-                    if (i == 0) {
-                        console.log("File " + files[i].name + " is alone, though it seems to be a paired-end read.");
-                        // There's no chance...
-                        outlist.push([i]);
-                        continue;
-                    } else {
-                        // There is chance!
-                        let found = false;
-                        for (let j = i - 1; j >= 0; j--) {
-                            if (regExpWithTwoNumbers.test(files[j].name)) {
-                                if (files[j].name === files[i].name) {
-                                    console.log("File " + files[i].name + " has been uploaded at least twice. It will only be processed once.");
-                                    tmplist.push(tmpnam); // To prevent multiple processings of same file.
-                                } else if (files[j].name.replace(regExpWithTwoNumbers, "") === tmpnam &&
-                                           regExpWithTwoOnly.test(files[j].name) !== regExpWithTwoOnly.test(files[i].name)) {
-                                    found = true;
-                                    // Mate 1 first, whatever order the browser listed the files in.
-                                    outlist.push(regExpWithTwoOnly.test(files[i].name) ? [j, i] : [i, j]);
-                                    tmplist.push(tmpnam);
-                                    break;
-                                }
-                            }
-                        }
-
-                        if (!found) {
-                            console.log("Compannion of file " + files[i].name + " not found. It will be processed alone.");
-                            outlist.push([i]);
-                        }
-                    }
-                }
-            } else {
-                console.log("File " + files[i].name + " is a single file read.");
-                // Nope. It's alone!
-                outlist.push([i]);
-            }
+/** Mate information from a FASTQ file name: a key both mates share, the mate number, and the
+ *  sample name without the mate marker or the extension. Recognises `_R1`/`_R2`, optionally
+ *  followed by an Illumina chunk such as `_001`, and a final `_1`/`_2`, `.1`/`.2` or `-1`/`-2`:
+ *  the rules of ska's `fastq_pair_info` (rust/ska.rust/src/wasm/input_files.rs), so every tab pairs
+ *  reads the same way. Keep the two in step. */
+export const fastqMateInfo = (fileName: string): { key: string, mate: 1 | 2, sampleName: string } | null => {
+    const stem = regExpFastqStem.exec(fileName)?.[1];
+    if (stem === undefined) return null;
+    const isDelimiter = (c: string) => c === "_" || c === "." || c === "-";
+    const mateOf = (c: string | undefined): 1 | 2 | null => (c === "1" ? 1 : c === "2" ? 2 : null);
+    // [marker start, index of the mate digit, marker end, mate]
+    let marker: [number, number, number, 1 | 2] | null = null;
+    for (let i = 1; i < stem.length - 1; i++) {
+        const mate = mateOf(stem[i + 1]);
+        if (stem[i] === "R" && isDelimiter(stem[i - 1]) && mate !== null && /^(?:_\d+)?$/.test(stem.slice(i + 2))) {
+            marker = [i - 1, i + 1, i + 2, mate];
         }
-
     }
+    const last = stem.length - 1;
+    const lastMate = mateOf(stem[last]);
+    if (marker === null && last >= 1 && lastMate !== null && isDelimiter(stem[last - 1])) {
+        marker = [last - 1, last, last + 1, lastMate];
+    }
+    if (marker === null) return null;
+    const [start, digit, end, mate] = marker;
+    return {
+        key: stem.slice(0, digit) + "X" + stem.slice(digit + 1),
+        mate,
+        sampleName: stem.slice(0, start) + stem.slice(end),
+    };
+};
 
-    return outlist;
+/** Groups uploaded files into samples, in upload order, as index lists into `files`: each file
+ *  alone, except FASTQ mates (see `fastqMateInfo`), which are paired with mate 1 first. A file
+ *  uploaded twice is processed once. */
+export const getFilesToProcess = (files: Array<File>): number[][] => {
+    const mates = files.map((file) => fastqMateInfo(file.name));
+    const used = files.map((file, i) => files.findIndex((other) => other.name === file.name) < i);
+    const samples: number[][] = [];
+    files.forEach((_file, i) => {
+        if (used[i]) return;
+        used[i] = true;
+        const info = mates[i];
+        const j = info === null ? -1 : mates.findIndex((other, k) =>
+            !used[k] && other !== null && other.key === info.key && other.mate !== info.mate);
+        if (info === null || j === -1) {
+            samples.push([i]);
+            return;
+        }
+        used[j] = true;
+        samples.push(info.mate === 1 ? [i, j] : [j, i]);
+    });
+    return samples;
+};
+
+/** A sample's name from its `getFilesToProcess` index list: the mates' shared name, or the single
+ *  file's name without its FASTA/FASTQ extension. */
+export const sampleNameOf = (files: Array<File>, sample: number[]): string => {
+    const name = files[sample[0]].name;
+    const pair = sample.length > 1 ? fastqMateInfo(name) : null;
+    return pair ? pair.sampleName : name.replace(regExpForAnyFastx, "");
 };

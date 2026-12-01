@@ -7,14 +7,14 @@
         "variants": 32,
         "coverage": 0.72093,
         "mapped": "4311e2b9f41aab6521da743967515608fa7e14c7ef4ea293ccd0b02c2951dab4",
-        "vcf": "07b1029a35751e60b015300ea1af28066a949f5a588bfa5bdd1cec1bd594d5dc"
+        "vcf": "13770a60bc72c63552540dee841f7744de679893bad13918c45d3c23293e0286"
       },
       {
         "name": "test_2",
         "variants": 2,
         "coverage": 0.627907,
         "mapped": "259c320ee029798a3c16e05e9b29eba5ab9e7c58bcbf88748a190199401ccbad",
-        "vcf": "c14a46d7a669eed281264644ded311d85c452a3f4782536655c2920d9a952e0d"
+        "vcf": "f95b057dbef9a6ffad0812a3239886b493ab28be536ae5a9298b560b7eb1bdba"
       }
     ]
   },
@@ -26,7 +26,7 @@
         "variants": 20517,
         "coverage": 0.933955,
         "mapped": "317189a47c8b4ebb3457630352a4c8ff5b54542b24aa9f075f579f3e68c3fe1a",
-        "vcf": "32144ba547a0e8f1010282c6ecee8d0ee037211469a6193dcaac835b8083d971"
+        "vcf": "2d709f6ad9d92386577fcdfeb089f3403be2b392b07b4c35c6184ef056fe054d"
       }
     ]
   },

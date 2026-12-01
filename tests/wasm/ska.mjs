@@ -4,7 +4,7 @@
 import assert from "node:assert/strict";
 import { join } from "node:path";
 import { gunzipSync } from "node:zlib";
-import { REPO, fastaRecords, fileFrom, golden, loadPackage, messages, options, report, sha256 } from "./browser.mjs";
+import { LocalFile, REPO, fastaRecords, fileFrom, golden, loadPackage, messages, options, report, sha256 } from "./browser.mjs";
 
 const values = options();
 const files = join(REPO, "rust", "ska.rust", "tests", "test_files_in");
@@ -57,10 +57,18 @@ function alignment(api, inputs) {
         matrix.forEach((row, i) => row.forEach((d, j) => assert.equal(d, matrix[j][i], `distance ${i},${j}`)));
         assert.ok(matrix.every((row, i) => row[i] === 0), "zero diagonal");
         align.begin_alignment_export(plan.length);
-        const chunks = [];
-        while (!align.alignment_export_complete()) chunks.push(gunzipSync(Buffer.from(align.next_alignment_export_chunk())));
+        const parts = [];
+        while (!align.alignment_export_complete()) parts.push(Buffer.from(align.next_alignment_export_chunk()));
         align.finish_alignment_export();
-        const fasta = Buffer.concat(chunks).toString();
+        const fasta = Buffer.concat(parts.map((part) => gunzipSync(part))).toString();
+        // The downloaded alignment.aln.gz, imported as the Transmission tab does: the same distances.
+        const imported = api.AlignData.from_alignment_file(new LocalFile("alignment.aln.gz", Buffer.concat(parts)));
+        try {
+            const importedCsv = gunzipSync(Buffer.from(imported.get_distances_csv_gzip())).toString();
+            assert.equal(importedCsv, csv, "the exported alignment imports with the same distances");
+        } finally {
+            imported.free();
+        }
         const seqs = fastaRecords(fasta);
         assert.equal(seqs.length, plan.length, "one aligned sequence per sample");
         assert.ok(seqs.every((s) => s.length === seqs[0].length), "aligned sequences of one length");

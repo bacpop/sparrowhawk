@@ -10,11 +10,11 @@ import { observeWasmRuntime } from '@/wasm/runtime';
 import {
     clampWorkerCount,
     getMaxAlignmentExtractionWorkers,
-    regExpWithTwoNumbers,
     regExpForAnyFastx,
     regExpForAnyFasta,
     regExpForAnyProteinFasta,
     getFilesToProcess,
+    sampleNameOf,
 } from "@/utils";
 import {listGpuAdapters as probeGpuAdapters} from "@/platform/gpu";
 import type { BinaryFileSink } from "@/platform/files";
@@ -1022,9 +1022,7 @@ export default {
         indxlist.forEach((sublist: number[], index: number) => {
             const file1 = payload.acceptFiles[sublist[0]];
             const file2 = sublist.length > 1 ? payload.acceptFiles[sublist[1]] : null;
-            const sampleName = sublist.length > 1
-                ? file1.name.replace(regExpWithTwoNumbers, "")
-                : file1.name.replace(regExpForAnyFastx, '');
+            const sampleName = sampleNameOf(payload.acceptFiles, sublist);
             const worker = pool[index % pool.length];
             console.log(`Queuing identification for sample: ${sampleName} on worker ${index % pool.length}`);
             commit("addIdentifyingFile", sampleName);
@@ -1211,9 +1209,7 @@ export default {
         for (const sublist of indxlist) {
             const file = files[sublist[0]];
             const revReads = sublist.length > 1 ? files[sublist[1]] : null;
-            const sampleName = sublist.length > 1
-                ? file.name.replace(regExpWithTwoNumbers, '')
-                : file.name.replace(regExpForAnyFastx, '');
+            const sampleName = sampleNameOf(files, sublist);
 
             commit("addFilteringDeaconFile", sampleName);
             workerDeacon.postMessage({ filter: true, file, revReads, deplete, abs_threshold, rel_threshold, sampleName });

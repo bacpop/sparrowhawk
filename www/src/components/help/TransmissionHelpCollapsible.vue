@@ -34,7 +34,7 @@
             <dl class="space-y-3">
               <div>
                 <dt class="font-medium text-gray-900">Alignment</dt>
-                <dd class="ml-4">Upload an aligned FASTA file. Files ending in .aln are accepted when their content is FASTA-formatted.</dd>
+                <dd class="ml-4">Upload an aligned FASTA file, plain or gzip-compressed (.gz), such as the alignment downloaded from the Alignment tab. Files ending in .aln are accepted when their content is FASTA-formatted.</dd>
               </div>
               <div>
                 <dt class="font-medium text-gray-900">SNP threshold</dt>

@@ -271,6 +271,11 @@ to 8 MB. Cargo never inherits these from a dependency, and they apply only when
 cargo runs from the crate's folder, as the wasm-pack plugin and `test_wasm.py`
 do. The wasm64 build does not read them (see *wasm64*).
 
+`ska.rust` keeps its whole browser API in `src/wasm/` (`SkaData` in `ska_data.rs`,
+`AlignData` in `align_data.rs`), gated where the module is declared. The parts there with
+no browser types are gated `any(target_family = "wasm", test)`, so native `cargo test`
+covers them.
+
 ### Progress reporting
 
 Three crates report progress **from Rust, mid-run**, by binding `postMessage`
@@ -281,7 +286,7 @@ and calling it from inside the worker:
   `assembly:saving`, `assembly:end`, and more;
 - `esm-bridge` (`src/wasm.rs`): `post_progress()` posts
   `{embedProgress, done, total}`, and `report_event()` posts `{gpuEvent, message}`;
-- `ska.rust` (`src/lib.rs`): `post_alignment_progress()` posts
+- `ska.rust` (`src/wasm/mod.rs`): `post_alignment_progress()` posts
   `{alignmentProgress: {…}}`.
 
 The assembler's version, with a no-op twin so native code can call it too:
@@ -310,6 +315,14 @@ repeatedly, and each call returns the progress so far. The other crates are
 silent until they finish. **Copy one of these patterns for anything that runs
 longer than a second or two**, and call a count field `completed`, not `done`
 (SKILLS.md §8): `esm-bridge`'s `done` predates that rule.
+
+### Logging
+
+`sparrowhawk-asm` and `ska.rust` log only through the `log` crate. In wasm, one `log::Log`
+sends each record to `console.error`, `console.warn` or `console.log` by level
+(`src/utils/logging.rs` in the assembler, `src/wasm/logging.rs` in ska), so the same
+`log::info!` lines work in the CLI and in the browser. `sketchlib.rust` still has its own
+`logw()` around `console.log`. Use the `log` crate in new code.
 
 ---
 
@@ -402,7 +415,7 @@ variants do not collide; `experiments.asyncWebAssembly` is on.
 
 | Workflow | Runs on | Does |
 |---|---|---|
-| `ci.yaml` | pull requests, pushes to `main` | `fmt` and `clippy -D warnings` on the in-tree bridges; `build` (deacon-bridge for wasm32); `test` (orphos- and esm-bridge, with coverage reported by octocov against `.octocov.yml`); `lint`; `docs` (`mdbook build`); and `wasm`, one job per module running `scripts/test_wasm.py --only <module>` |
+| `ci.yaml` | pull requests, pushes to `main` | `fmt` and `clippy -D warnings` on the in-tree bridges; `build` (deacon-bridge for wasm32); `tests rust`, one job per bridge (orphos- and esm-bridge); `coverage rust` (both bridges under `cargo llvm-cov`, reported by octocov against `.octocov.yml`; it fails on the threshold, not on failing tests); `lint`; `docs` (`mdbook build`); and `tests wasm`, one job per module running `scripts/test_wasm.py --only <module>` |
 | `cf_deploy.yaml` | every push, on any branch | builds the wasm64 packages and the site, and deploys to Cloudflare Pages (`sparrowhawk`) |
 | `docs_deploy.yaml` | pushes to `main` | builds the mdBook and deploys it as `sparrowhawk-docs` |
 | `electron_release.yaml` | a published release, or by hand | builds the renderer once (with wasm64), packages an AppImage, a Windows installer and an Apple-silicon `.dmg`, and attaches them to the release |

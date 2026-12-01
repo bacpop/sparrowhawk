@@ -56,11 +56,32 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: rust/deacon-bridge -> target
-      # orphos-bridge and esm-bridge are built by the test and wasm jobs.
+      # orphos-bridge and esm-bridge are built by the tests-rust, coverage-rust and tests-wasm jobs.
       - name: deacon-bridge (wasm32)
         run: cargo check --manifest-path rust/deacon-bridge/Cargo.toml --target wasm32-unknown-unknown
 
-  test:
+  tests-rust:
+    name: tests rust (${{ matrix.crate }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        crate: [orphos-bridge, esm-bridge]
+    steps:
+      - uses: actions/checkout@v6
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: tests-${{ matrix.crate }}
+          workspaces: rust/${{ matrix.crate }} -> target
+      # esm-bridge's three GPU tests (tests/fidelity.rs, #[ignore = "requires a GPU"]) are skipped
+      # as ignored: GitHub's standard runners have no GPU.
+      - run: cargo test --manifest-path rust/${{ matrix.crate }}/Cargo.toml --all-targets
+
+  # Failing tests fail `tests rust`; here `--ignore-run-fail` still measures and reports coverage,
+  # so this job fails only on .octocov.yml's threshold.
+  coverage-rust:
+    name: coverage rust
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -73,16 +94,15 @@ jobs:
           components: llvm-tools-preview
       - uses: Swatinem/rust-cache@v2
         with:
+          key: coverage
           workspaces: |
             rust/orphos-bridge -> target
             rust/esm-bridge -> target
       - uses: taiki-e/install-action@cargo-llvm-cov
-      - name: orphos-bridge tests, with coverage
-        run: cargo llvm-cov --manifest-path rust/orphos-bridge/Cargo.toml --all-targets --lcov --output-path orphos-bridge.lcov.info
-      # esm-bridge's three GPU tests (tests/fidelity.rs, #[ignore = "requires a GPU"]) are not
-      # included: GitHub's standard runners have no GPU, so `cargo test` skips them, as ignored.
-      - name: esm-bridge tests (CPU), with coverage
-        run: cargo llvm-cov --manifest-path rust/esm-bridge/Cargo.toml --all-targets --lcov --output-path esm-bridge.lcov.info
+      - name: orphos-bridge coverage
+        run: cargo llvm-cov --manifest-path rust/orphos-bridge/Cargo.toml --all-targets --ignore-run-fail --lcov --output-path orphos-bridge.lcov.info
+      - name: esm-bridge coverage (CPU tests)
+        run: cargo llvm-cov --manifest-path rust/esm-bridge/Cargo.toml --all-targets --ignore-run-fail --lcov --output-path esm-bridge.lcov.info
       - name: Coverage report
         uses: k1LoW/octocov-action@v1
 
@@ -115,8 +135,8 @@ jobs:
       - run: mdbook build
         working-directory: docs
 
-  wasm:
-    name: wasm (${{ matrix.module }})
+  tests-wasm:
+    name: tests wasm (${{ matrix.module }})
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false

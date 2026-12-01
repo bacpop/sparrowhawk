@@ -222,7 +222,7 @@ import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/comp
 import VueSlider from 'vue-3-slider-component';
 import HostDepletionHelpCollapsible from "@/components/help/HostDepletionHelpCollapsible.vue";
 import { Button } from "@/components/ui/button";
-import { fastqExtensionsWithDotAndCompressList, formatBytes, formatDuration, getFilesToProcess, regExpWithTwoNumbers, regExpForAnyFastx } from "@/utils";
+import { fastqExtensionsWithDotAndCompressList, formatBytes, formatDuration, getFilesToProcess, sampleNameOf } from "@/utils";
 import { buildZipBinary, buildTarGzBinary } from "@/archiveUtils";
 import { saveBinaryFile } from "@/platform/files";
 import { DepletionResult } from "@/types";
@@ -285,10 +285,7 @@ export default defineComponent({
       // Accumulate sample names from this batch
       const indxlist = getFilesToProcess(acceptFiles);
       for (const sublist of indxlist) {
-        const file = acceptFiles[sublist[0]];
-        const sampleName = sublist.length > 1
-          ? file.name.replace(regExpWithTwoNumbers, '')
-          : file.name.replace(regExpForAnyFastx, '');
+        const sampleName = sampleNameOf(acceptFiles, sublist);
         if (!uploadedSampleNames.value.includes(sampleName)) {
           uploadedSampleNames.value.push(sampleName);
         }

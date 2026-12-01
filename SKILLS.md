@@ -296,6 +296,10 @@ the code from a wasm64 build:
 pub fn init_panic_hook() { console_error_panic_hook::set_once(); }
 ```
 
+Keep the browser interface in a module of its own, `src/wasm/`, gated once where it is
+declared, so `lib.rs` stays the library and the CLI. Gate the parts that need no browser
+types `any(target_family = "wasm", test)`, and native `cargo test` covers them.
+
 See Part III, ***Cargo.toml and `.cargo/config.toml`*** — including the trap that
 a dependency's `.cargo/config.toml` is never inherited, so SIMD flags silently
 vanish and the stack stays at its 1 MB default. It also applies only when cargo
@@ -367,6 +371,12 @@ the 2.5–4 MB that had been predicted. For compute-bound tools the speed is fre
 Bind `postMessage` and call it at named lifecycle points from inside the worker —
 `post_state("preprocess:start")`, `"preprocess:end"`, `"assembly:saving"`. Full
 example in Part III, ***Progress from Rust***.
+
+### Logging
+
+Log with the `log` crate on both targets, and in wasm install one `log::Log` that writes
+to `console.error`, `console.warn` or `console.log` by level. Shared code then logs once,
+and the CLI keeps its own logger. Full example in Part III, ***Logging***.
 
 **Done when:**
 
@@ -686,6 +696,55 @@ pub(crate) fn post_state(state: &str) {
 pub(crate) fn post_state(_state: &str) {}
 ```
 
+## Logging
+
+From `rust/ska.rust/src/wasm/logging.rs`, a module declared only for wasm:
+
+```rust
+use wasm_bindgen::prelude::*;
+
+/// Writes log records to the browser console; it holds no state.
+struct ConsoleLogger;
+
+static LOGGER: ConsoleLogger = ConsoleLogger;
+
+impl log::Log for ConsoleLogger {
+    fn enabled(&self, metadata: &log::Metadata) -> bool {
+        metadata.level() <= log::max_level()
+    }
+
+    fn log(&self, record: &log::Record) {
+        if !self.enabled(record.metadata()) {
+            return;
+        }
+        let line = format!("[{} {}] {}", record.level(), record.target(), record.args());
+        match record.level() {
+            log::Level::Error => console_error(&line),
+            log::Level::Warn => console_warn(&line),
+            _ => console_log(&line),
+        }
+    }
+
+    fn flush(&self) {}
+}
+
+/// Called by every JS entry point; calls after the first only set the level again.
+pub(crate) fn init() {
+    let _ = log::set_logger(&LOGGER);
+    log::set_max_level(log::LevelFilter::Info);
+}
+
+#[wasm_bindgen]
+extern "C" {
+    #[wasm_bindgen(js_namespace = console, js_name = log)]
+    fn console_log(s: &str);
+    #[wasm_bindgen(js_namespace = console, js_name = warn)]
+    fn console_warn(s: &str);
+    #[wasm_bindgen(js_namespace = console, js_name = error)]
+    fn console_error(s: &str);
+}
+```
+
 ## vue.config.js
 
 ```js
@@ -971,10 +1030,12 @@ map of the repository.
       `tests/wasm/<tool>.mjs` built on `browser.mjs`; its inputs in
       `tests/wasm/data/`, with their origin in `data/README.txt`; and the golden
       file its first run writes, reviewed and committed.
-- [ ] **CI.** A row in the `wasm` matrix of `.github/workflows/ci.yaml`, whose
-      `module` must match the `TESTS` key. An in-tree crate also goes in the
-      `fmt`, `clippy` and `test` jobs and their `rust-cache` workspaces; its
-      coverage then counts towards `.octocov.yml`'s threshold.
+- [ ] **CI.** A row in the `tests-wasm` matrix of `.github/workflows/ci.yaml`, whose
+      `module` must match the `TESTS` key. An in-tree crate also goes in the `fmt` and
+      `clippy` jobs, in the `tests-rust` matrix, and in `coverage-rust` (its own
+      `cargo llvm-cov … --ignore-run-fail` step and `rust-cache` workspace); add its
+      `<crate>.lcov.info` to `.octocov.yml`'s `paths`, and its coverage counts towards
+      the threshold.
 
 ## Documentation
 

@@ -173,7 +173,8 @@ import { parseTransmissionMetadataCsv } from "@/utils/transmissionMetadata";
 import { formatBytes, formatDuration } from "@/utils";
 import type { MetadataRow } from "@/types";
 
-const alignmentExtensions = [".fa", ".fasta", ".fas", ".fna", ".aln"];
+// Aligned FASTA, plain or gzipped, as the Alignment tab's own alignment.aln.gz.
+const alignmentExtensions = [".fa", ".fasta", ".fas", ".fna", ".aln"].flatMap((extension) => [extension, extension + ".gz"]);
 
 export default defineComponent({
   name: "TransmissionPage",

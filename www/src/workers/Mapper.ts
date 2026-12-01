@@ -318,8 +318,7 @@ export class Mapper {
             const t0 = performance.now();
             const wasm = await this.waitForWasm();
             this.worker.postMessage({ standalone: true, requestId, stage: "distances" });
-            const alignmentText = await file.text();
-            const imported: AlignData = wasm.AlignData.from_alignment_text(alignmentText);
+            const imported: AlignData = wasm.AlignData.from_alignment_file(file);
             alignData = imported;
             this.worker.postMessage({ standalone: true, requestId, stage: "clustering" });
             const clusters: ClusterLabels = JSON.parse(wasm.ska_cluster(imported, snp_threshold));
