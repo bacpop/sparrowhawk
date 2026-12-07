@@ -289,12 +289,7 @@
               <!-- Metadata upload -->
               <div class="mt-2">
                 <p class="text-sm mb-1">Optional metadata file (CSV)</p>
-                <label class="block cursor-pointer">
-                  <span class="block p-2 border border-gray-200 rounded-md text-sm text-gray-500 hover:border-gray-400 text-center">
-                    {{ metadataFileName || 'Upload metadata CSV' }}
-                  </span>
-                  <input type="file" accept=".csv" class="hidden" @change="onMetadataFileChange" />
-                </label>
+                <MetadataDropzone :file-name="metadataFileName" @select="parseMetadataCSV" @reject="onMetadataReject" />
                 <div v-if="metadataError"
                      class="mt-2 p-3 bg-red-50 border border-red-300 rounded-md text-sm text-red-800">
                   {{ metadataError }}
@@ -529,6 +524,7 @@ import AlignmentHelpCollapsible from "@/components/help/AlignmentHelpCollapsible
 import DownloadButtonSka from "@/components/SequenceViewer/DownloadButtonSka.vue";
 import DownloadButtonSkaAlignment from "@/components/SequenceViewer/DownloadButtonSkaAlignment.vue";
 import { MSAViewer } from "@/components/MSAViewer";
+import MetadataDropzone from "@/components/MetadataDropzone.vue";
 import TransmissionClusterResults from "@/components/TransmissionClusterResults.vue";
 import {
   fastaExtensionsWithDotAndCompressList,
@@ -577,6 +573,7 @@ export default defineComponent({
     DownloadButtonSka,
     DownloadButtonSkaAlignment,
     MSAViewer,
+    MetadataDropzone,
     TransmissionClusterResults,
   },
   setup() {
@@ -712,11 +709,9 @@ export default defineComponent({
       reader.readAsText(file);
     }
 
-    function onMetadataFileChange(event: Event): void {
-      const input = event.target as HTMLInputElement;
-      if (input.files && input.files[0]) {
-        parseMetadataCSV(input.files[0]);
-      }
+    // A rejected drop keeps whatever metadata is already loaded.
+    function onMetadataReject(message: string): void {
+      metadataError.value = message;
     }
 
     function resetAll(): void {
@@ -787,7 +782,8 @@ export default defineComponent({
       metadataError,
       metadataFileName,
       enableLocationMatching,
-      onMetadataFileChange,
+      parseMetadataCSV,
+      onMetadataReject,
       ...restMapping,
       ...restQueryAlign
     };

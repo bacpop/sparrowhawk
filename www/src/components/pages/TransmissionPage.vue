@@ -53,12 +53,7 @@
 
           <div>
             <p class="text-sm mb-1">Optional metadata file (CSV)</p>
-            <label class="block cursor-pointer">
-              <span class="block p-2 border border-gray-200 rounded-md text-sm text-gray-500 hover:border-gray-400 text-center">
-                {{ metadataFileName || 'Upload metadata CSV' }}
-              </span>
-              <input type="file" accept=".csv" class="hidden" @change="onMetadataFileChange" />
-            </label>
+            <MetadataDropzone :file-name="metadataFileName" @select="parseMetadataCSV" @reject="onMetadataReject" />
             <div v-if="metadataError" class="mt-2 p-3 bg-red-50 border border-red-300 rounded-md text-sm text-red-800">
               {{ metadataError }}
             </div>
@@ -166,6 +161,7 @@ import VueSlider from "vue-3-slider-component";
 import { ChartNetwork, Check, Download, FileUp, Info, Loader2, Network, Trash2 } from "@lucide/vue";
 import { Button } from "@/components/ui/button";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
+import MetadataDropzone from "@/components/MetadataDropzone.vue";
 import TaxoniumTree from "@/components/TaxoniumTree.vue";
 import TransmissionClusterResults from "@/components/TransmissionClusterResults.vue";
 import TransmissionHelpCollapsible from "@/components/help/TransmissionHelpCollapsible.vue";
@@ -192,6 +188,7 @@ export default defineComponent({
     FileUp,
     Info,
     Loader2,
+    MetadataDropzone,
     Network,
     Trash2,
     Tooltip,
@@ -251,11 +248,9 @@ export default defineComponent({
       reader.readAsText(file);
     }
 
-    function onMetadataFileChange(event: Event): void {
-      const input = event.target as HTMLInputElement;
-      if (input.files && input.files[0]) {
-        parseMetadataCSV(input.files[0]);
-      }
+    // A rejected drop keeps whatever metadata is already loaded.
+    function onMetadataReject(message: string): void {
+      metadataError.value = message;
     }
 
     function clear(): void {
@@ -297,7 +292,8 @@ export default defineComponent({
       getRootPropsTransmission,
       getInputPropsTransmission,
       isDragActiveTransmission,
-      onMetadataFileChange,
+      parseMetadataCSV,
+      onMetadataReject,
       clear,
       ...restTransmission,
     };
