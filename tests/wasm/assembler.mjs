@@ -73,13 +73,14 @@ function check(label, { info, result, states }, multik) {
         assert.ok(states.includes(state), `${label}: no "${state}" progress`);
     }
     if (multik) {
-        // A ladder stopped by a low peak writes no graph, so only its steps are checked.
         assert.ok(states.some((s) => s.startsWith("multik:ladder:21,31,")), `${label}: the ladder was not posted`);
         assert.ok(states.includes("multik:step:2:31"), `${label}: the ladder never reached its second k`);
     } else {
         assert.ok(!states.some((s) => s.startsWith("multik:")), `${label}: single-k posted multi-k progress`);
-        assert.ok(result.outgfa.startsWith("H\tVN:Z:1.0") && result.outdot.length > 0, `${label}: graph text`);
     }
+    // A multi-k ladder stopped by a low peak still has the graph of its last accepted k.
+    assert.ok(result.outgfa.startsWith("H\tVN:Z:1.0") && result.outgfav2.startsWith("H\tVN:Z:2.0")
+        && result.outdot.length > 0, `${label}: graph text`);
     return sortedCanonical(contigs);
 }
 
