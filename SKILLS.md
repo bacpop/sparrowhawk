@@ -411,9 +411,11 @@ already starts with `js/`. Cure with flat output: `assetsDir: ""` plus explicit
 against a wasm64 one — give `worker-loader` hashed names
 (`filename: "js/[name].[contenthash].worker.js"`), or the two files collide.
 
-**There is no hot reload, deliberately.** Restart `npm run serve` after any
-change, front end included. First start is slow — every crate builds in release
-mode.
+**Reload the whole page, not hot.** sparrowhawk sets `liveReload: true` and
+`hot: false`: hot module replacement doesn't carry workers, wasm instances or
+mounted React roots across, while a full reload restarts them cleanly. Each
+`WasmPackPlugin` rebuilds its crate only when that crate's `src/` or
+`Cargo.toml` changes. First start is slow — every crate builds in release mode.
 
 **Ignore the generated packages with a glob that works.** `www/src/pkg` ignores
 only `pkg` and silently misses `pkg_ska`, `pkg_deacon` and the rest. Use
@@ -761,8 +763,8 @@ module.exports = defineConfig({
     configureWebpack: {
         experiments: { asyncWebAssembly: true },
         devServer: {
-            // Otherwise every keystroke retriggers a release wasm build.
-            hot: false, liveReload: false, watchFiles: { paths: [] },
+            // Whole-page reloads: hot replacement doesn't carry workers or wasm instances across.
+            hot: false, liveReload: true,
         },
     },
     chainWebpack: (config) => {
@@ -978,9 +980,6 @@ map of the repository.
       `outDir: path.resolve(__dirname, "./src/pkg_<tool>")`,
       `forceMode: "production"`, and `extraArgs` only if the crate needs
       features.
-- [ ] **`www/.eslintignore`**: add `src/pkg_<tool>`. It lists every generated
-      package by name, while `.gitignore`'s `www/src/pkg*/` glob already covers
-      it.
 - [ ] **Large data** (indexes, weights) goes in `www/public/` and is loaded with
       `loadAssetBytes()` or `loadAssetBlob()` from `www/src/platform/files.ts`,
       by root-relative name, so the same code works on the website and in the

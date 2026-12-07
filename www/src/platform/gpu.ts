@@ -7,7 +7,6 @@ import type { GpuAdapterInfo } from "@/types";
 export type { GpuAdapterInfo };
 
 export function isWebGpuAvailable(): boolean {
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const gpu = (navigator as any)?.gpu;
     const secure = typeof globalThis.isSecureContext === "boolean"
         ? globalThis.isSecureContext
@@ -19,7 +18,6 @@ export function isWebGpuAvailable(): boolean {
 // Via WebGL, as the info from JS might be short
 export function getWebGLRendererLabel(): string {
     try {
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
         let canvas: any;
         if (typeof OffscreenCanvas !== "undefined") {
             canvas = new OffscreenCanvas(1, 1);
@@ -29,7 +27,6 @@ export function getWebGLRendererLabel(): string {
             return '';
         }
 
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
         const gl: any = canvas.getContext('webgl2') || canvas.getContext('webgl');
         if (!gl) return '';
         
@@ -65,7 +62,6 @@ export async function listGpuAdapters(): Promise<GpuAdapterInfo[]> {
         console.warn("[Sparrowhawk] WebGPU not available (no navigator.gpu, or insecure context)");
         return [];
     }
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const gpu = (navigator as any).gpu;
 
     // Lazy: only adapters the browser refused to name need this, so Chrome never creates a
@@ -85,7 +81,6 @@ export async function listGpuAdapters(): Promise<GpuAdapterInfo[]> {
 
     for (const [idx, powerPreference] of prefs) {
         try {
-            // eslint-disable-next-line @typescript-eslint/no-explicit-any
             const adapter: any = await gpu.requestAdapter(
                 powerPreference !== undefined ? { powerPreference } : undefined
             );

@@ -405,8 +405,10 @@ export default defineComponent({
     const selectedGenome = ref<string | null>(null);
     const genomeViewerContainer = ref<HTMLDivElement | null>(null);
     let reactRoot: ReturnType<typeof ReactDOM.createRoot> | null = null;
+    // The element reactRoot renders into: the v-if replaces it whenever no genome is selected.
+    let reactRootContainer: HTMLDivElement | null = null;
     let activeBlobUrls: string[] = [];
-    let blobRangeCache = new Map<string, ArrayBuffer>();
+    const blobRangeCache = new Map<string, ArrayBuffer>();
     let fetchPatched = false;
 
     function revokeBlobUrls() {
@@ -415,6 +417,15 @@ export default defineComponent({
             blobRangeCache.delete(u);
         });
         activeBlobUrls = [];
+    }
+
+    function unmountGenomeViewer() {
+        if (reactRoot) {
+            reactRoot.unmount();
+            reactRoot = null;
+            reactRootContainer = null;
+        }
+        revokeBlobUrls();
     }
 
     function ensureFetchPatchedForBlobRange() {
@@ -456,6 +467,8 @@ export default defineComponent({
         const result = orphosResults.value[selectedGenome.value];
         if (!result) return;
 
+        // A root left on a container the v-if has since removed would render off-screen.
+        if (reactRootContainer !== genomeViewerContainer.value) unmountGenomeViewer();
         revokeBlobUrls();
 
         const fastaUrl = URL.createObjectURL(new Blob([result.fastaBgz]));
@@ -484,6 +497,7 @@ export default defineComponent({
         });
         if (!reactRoot) {
             reactRoot = ReactDOM.createRoot(genomeViewerContainer.value);
+            reactRootContainer = genomeViewerContainer.value;
         }
         reactRoot.render(el);
     }
@@ -493,8 +507,7 @@ export default defineComponent({
     }
 
     onBeforeUnmount(() => {
-        if (reactRoot) { reactRoot.unmount(); reactRoot = null; }
-        revokeBlobUrls();
+        unmountGenomeViewer();
     });
 
     watch(selectedGenome, () => {
@@ -509,6 +522,8 @@ export default defineComponent({
 
     function resetAll(): void {
       uploadedFileNames.value = [];
+      // Unmounted while its element is still in the page, which also frees JBrowse's state.
+      unmountGenomeViewer();
       selectedGenome.value = null;
       resetAllResults_orphos();
     }

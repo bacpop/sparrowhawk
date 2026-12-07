@@ -120,8 +120,8 @@ jobs:
           cache-dependency-path: www/package-lock.json
       - run: npm ci
         working-directory: www
-      # vue-cli-service lint fixes files by default; CI must only report.
-      - run: npx vue-cli-service lint --no-fix
+      # Reports only; npm run lint:fix is the one that edits files.
+      - run: npm run lint
         working-directory: www
 
   build-docs:

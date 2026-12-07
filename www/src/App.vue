@@ -106,7 +106,6 @@ import {defineComponent} from 'vue';
 import WasmRuntimeWarnings from './components/WasmRuntimeWarnings.vue';
 import { observeWasmRuntime } from '@/wasm/runtime';
 import {useStore} from 'vuex';
-// eslint-disable-next-line
 import {Box, ScanFace, TextAlignCenter, TreePine, Dna, Funnel, Pill, ChartNetwork, ChartScatter, ScanBox} from "@lucide/vue";
 
 import AssemblyPage from './components/pages/AssemblyPage.vue';

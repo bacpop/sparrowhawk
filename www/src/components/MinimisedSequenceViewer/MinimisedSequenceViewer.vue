@@ -28,7 +28,6 @@ export default defineComponent({
     methods: {
         createSequenceViewer(): void {
             console.log("Creating minimised viewer for zoom level: ", this.zoom_level);
-            // eslint-disable-next-line @typescript-eslint/no-explicit-any
             const { allResults_ska } = useState(["allResults_ska"]) as any;
 
             const whole_sequences = allResults_ska.value.ref;
@@ -185,14 +184,12 @@ export default defineComponent({
                 .attr("height", 30)
                 .style("display", "block");
 
-            let position = 0;
-            let next_position = 0;
             for (let chr_i = 0; chr_i < nb_chrom; chr_i++) {
                 for (let nuc_i = 0; nuc_i < whole_sequences[chr_i].length; nuc_i++) {
                     if (nuc_i % tickFrequency == 0) {
-                        position = x(chr_i == 0 ? nuc_i
+                        const position = x(chr_i == 0 ? nuc_i
                             : nuc_i + chr_i * size_between_chrom + whole_sequences[chr_i - 1].length);
-                        next_position = x(chr_i == 0 ? nuc_i + 1
+                        const next_position = x(chr_i == 0 ? nuc_i + 1
                             : nuc_i + 1 + chr_i * size_between_chrom + whole_sequences[chr_i - 1].length);
                         xAxis.append("text")
                             .attr("x", position + (next_position - position) / 2)

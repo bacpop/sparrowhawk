@@ -613,7 +613,6 @@ export default defineComponent({
       processCluster,
       resetAllResults_ska
     } = useActions(["processRef", "processQueryMap", "processQueryAlign", "processCluster", "resetAllResults_ska"]);
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const { allResults_ska } = useState(["allResults_ska"]) as any;
 
     const refProcessed = computed(() => store.getters.refProcessed);

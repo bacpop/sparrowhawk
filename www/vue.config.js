@@ -1,6 +1,4 @@
-// eslint-disable-next-line @typescript-eslint/no-var-requires
 const path = require("path");
-// eslint-disable-next-line @typescript-eslint/no-var-requires
 const {defineConfig} = require('@vue/cli-service')
 
 const WasmPackPlugin = require("@wasm-tool/wasm-pack-plugin");
@@ -22,12 +20,12 @@ module.exports = defineConfig({
             }
         },
 
+        // A whole-page reload after each rebuild. Each WasmPackPlugin only rebuilds its crate when that
+        // crate's src/ or Cargo.toml changes, so front-end edits recompile webpack alone. Hot module
+        // replacement stays off: the workers, the wasm instances, and the React roots don't survive it.
         devServer: {
-            // watchOptions : {
-            //     ignored : ["/node_modules/", "/../rust"],
-            // },
             hot: false,
-            liveReload: false,
+            liveReload: true,
             watchFiles: {
                 paths: [],
             }

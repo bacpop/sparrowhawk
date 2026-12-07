@@ -201,7 +201,6 @@ export default defineComponent({
     const uploadedFileNames: Ref<string[]> = ref([]);
 
     const { detectAmrFile, resetAllResults_amr } = useActions(["detectAmrFile", "resetAllResults_amr"]);
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const { allResults_amr } = useState(["allResults_amr"]) as any;
 
     function onDropSample(acceptFiles: File[]): void {

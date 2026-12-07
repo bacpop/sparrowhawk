@@ -1,4 +1,3 @@
-/* eslint-disable */
 declare module '*.vue' {
     import type {DefineComponent} from 'vue'
     const component: DefineComponent<{}, {}, any>
@@ -6,7 +5,6 @@ declare module '*.vue' {
 }
 
 declare module 'taxonium-component';
-declare module 'mgnify-jbrowse';
 
 // wasm-bindgen module namespace (webpack asyncWebAssembly); used to read
 // the linear-memory size for the peak-memory summaries.

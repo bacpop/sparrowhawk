@@ -350,7 +350,6 @@ export default defineComponent({
       resetAllResults,
       removeErrors
     } = useActions(["processReads", "doTheAssembly", "resetAllResults", "removeErrors"]);
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const {allResults} = useState(["allResults"]) as any;
 
     function onDropReads(acceptFiles: File[]): void {

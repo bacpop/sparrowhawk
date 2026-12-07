@@ -249,7 +249,6 @@ export default defineComponent({
     const uploadedFileNames: Ref<string[]> = ref([]);
 
     const { identifyFiles, resetAllResults_sketchlib, initSketchlibWorkers } = useActions(["identifyFiles", "resetAllResults_sketchlib", "initSketchlibWorkers"]);
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const { allResults_sketchlib } = useState(["allResults_sketchlib"]) as any;
 
     const maxWorkers = getMaxWorkerThreads();

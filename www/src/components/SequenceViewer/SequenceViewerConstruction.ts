@@ -39,9 +39,9 @@ export function Rows(
     const font_width = getTextWidth(font_size, font_family);
 
     const Rows = [];
-    let current_width = 0;
+    let current_width: number;
 
-    let nucleotide = "";
+    let nucleotide: string;
     const nucleotide_mapped: string[] = [];
     // While the sequence is not mapped by any mapping, we skip it
     let skip = false;
@@ -157,8 +157,6 @@ export function Rows(
             nucleotides_position,
             first_row
         ));
-        first_row = 0;
-        current_width = 0;
     }
 
     return Rows;

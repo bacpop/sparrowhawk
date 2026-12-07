@@ -41,7 +41,7 @@ async function initialise<T>(spec: WasmPackage<T>): Promise<WasmLoadResult<T>> {
         return { ...await spec.loadWasm32(), target: "wasm32", fallbackReason };
     } catch (error) {
         throw new Error(`${spec.label} could not be loaded: ${fallbackReason === undefined
-            ? "" : `wasm64: ${fallbackReason}; `}wasm32: ${errorMessage(error)}`);
+            ? "" : `wasm64: ${fallbackReason}; `}wasm32: ${errorMessage(error)}`, { cause: error });
     }
 }
 

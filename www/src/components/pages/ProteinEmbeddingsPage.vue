@@ -303,7 +303,6 @@ export default defineComponent({
     const gpuSupported: Ref<boolean> = ref(false);
 
     const { embedFile, resetAllResults_esm, initEmbedderWorkers, listGpuAdapters } = useActions(["embedFile", "resetAllResults_esm", "initEmbedderWorkers", "listGpuAdapters"]);
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const { allResults_esm } = useState(["allResults_esm"]) as any;
 
     // The embedder worker is spawned lazily from this page rather than eagerly in App.vue

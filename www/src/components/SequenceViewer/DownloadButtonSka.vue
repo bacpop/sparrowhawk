@@ -31,7 +31,6 @@ export default defineComponent({
     Button
   },
   setup() {
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const {allResults_ska} = useState(["allResults_ska"]) as any;
 
     return {
@@ -41,11 +40,10 @@ export default defineComponent({
   methods: {
     async downloadALN(): Promise<void> {
       let text = "";
-      let mapping_alignment = "";
 
       for (const file of Object.keys(this.allResults_ska.mapResults)) {
         text += `>${file}\n`;
-        mapping_alignment = "";
+        let mapping_alignment = "";
         const sequences = this.allResults_ska.mapResults[file].mapped_sequences;
         if (sequences) {
           for (const sequence of sequences) {

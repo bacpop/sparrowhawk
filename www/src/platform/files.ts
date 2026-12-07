@@ -154,7 +154,7 @@ async function fetchAsset(name: string): Promise<Response> {
     try {
         response = await fetch(url);
     } catch (cause) {
-        throw new Error(`Could not fetch asset ${name} from ${url}: ${describeCause(cause)}`);
+        throw new Error(`Could not fetch asset ${name} from ${url}: ${describeCause(cause)}`, { cause });
     }
 
     if (!response.ok) {
@@ -180,6 +180,7 @@ async function readAssetBody<T>(
             `Asset ${name} failed while reading its body` +
             (expected ? ` (expected ${expected} bytes)` : "") +
             `: ${describeCause(cause)}`,
+            { cause },
         );
     }
 }

@@ -108,7 +108,6 @@ export default defineComponent({
   },
   setup() {
     const store = useStore();
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const {allResults_ska} = useState(["allResults_ska"]) as any;
     const skip: Ref<boolean> = ref(true);
     const zoom: Ref<number> = ref(10);

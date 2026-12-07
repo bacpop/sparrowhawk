@@ -23,7 +23,6 @@ export default defineComponent({
 
   setup() {
     const store = useStore();
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const {readsPreprocessing} = useState(["readsPreprocessing"]) as any;
     const skip: Ref<boolean> = ref(true);
     const plotElement = useTemplateRef<HTMLDivElement>('plotElement')

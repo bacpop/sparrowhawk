@@ -99,9 +99,8 @@ export default defineComponent({
       if (this.isBusy || this.isDownloading) return;
       this.isDownloading = true;
       this.saveError = "";
-      let sink: Awaited<ReturnType<typeof openBinaryFileSink>> = null;
       try {
-        sink = await openBinaryFileSink("alignment.aln.gz", "application/gzip");
+        const sink = await openBinaryFileSink("alignment.aln.gz", "application/gzip");
         if (!sink) return;
         await this.store.dispatch("streamAlignmentExport", { sink });
       } catch (error) {

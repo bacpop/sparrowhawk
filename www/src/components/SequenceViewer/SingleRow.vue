@@ -88,13 +88,10 @@ export default defineComponent({
             const initial_x = x;
             const initial_font_width = font_widths[0];
 
-            let nucleotide = "";
-            let nucleotide_mapped = "";
-            let color_mapped = "";
             let current_font_width = font_widths[0];
 
             for (let i = 0; i < sequence.length; i++) {
-                nucleotide = sequence[i];
+                const nucleotide = sequence[i];
 
                 svg.append("text")
                     .attr("x", x - current_font_width / 2 + font_widths[i] / 2)
@@ -105,8 +102,9 @@ export default defineComponent({
                     .text(nucleotide);
 
                 for (let j = 0; j < nb_mapping; j++) {
-                    nucleotide_mapped = mapped_sequences[j][i];
+                    const nucleotide_mapped = mapped_sequences[j][i];
 
+                    let color_mapped: string;
                     if (nucleotide_mapped === "-" || nucleotide_mapped === ".......") {
                         color_mapped = "black";
                     } else {

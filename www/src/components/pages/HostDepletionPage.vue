@@ -264,7 +264,6 @@ export default defineComponent({
       "filterDeaconReads",
       "resetAllResults_deacon",
     ]);
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const { allResults_deacon } = useState(["allResults_deacon"]) as any;
 
     const deaconResults = computed<Record<string, DepletionResult>>(() => store.getters.deaconResults);
