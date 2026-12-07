@@ -102,10 +102,10 @@ this repository; the branch is only what `git submodule update --remote` follows
 | Crate | Repo | Branch |
 |---|---|---|
 | `sparrowhawk-asm` | `bacpop/sparrowhawk-asm` | `master` |
-| `ska.rust` | `bacpop/ska.rust` | `sparrowhawk-dev` |
+| `ska.rust` | `bacpop/ska.rust` | `master` |
 | `sketchlib.rust` | `bacpop/sketchlib.rust` | `sparrowhawk-dev` |
 | `sparrowhawk-amr` | `bacpop/sparrowhawk-amr` | `master` |
-| `mandrake` | `bacpop/mandrake.rust` | `sparrowhawk-dev`, with a nested `sketchlib.rust` submodule |
+| `mandrake` | `bacpop/mandrake.rust` | `main`, with a nested `sketchlib.rust` submodule |
 
 **In-tree bridge crates**, which wrap an upstream library for the browser:
 `deacon-bridge`, `orphos-bridge` and `esm-bridge`. The first two depend on
