@@ -18,7 +18,7 @@ The values in brackets are the default ones:
 - **Automatic minimum count setting** \[true\]: the assembler fits the k-mer spectrum distribution and extracts the ideal minimum count, separately for each k. If using, it is recommended to check in the k-mer spectrum plot the chosen value.
 - **Min counts for k-mer filtering** \[5\]: shown when the previous option is disabled. This value controls the cutoff for filtering low-count k-mers, that are usually associated to sequencing errors. Low values will imply larger memory usage. Its value is correlated with k. It is recommended to check in the k-mer spectrum histogram how much of it is filtered. It should not take the main bell part of the distribution, only the peak that should be near one or two.
 - **Use Bloom filter for preprocessing** \[true\]: counts k-mers through a Bloom filter first, as the command-line tool does by default. This significantly reduces the memory used, while allowing for some degree of overcounting some k-mers.
-- **Minimum contig length** \[500\]: contigs shorter than this many nucleotides are left out of the FASTA output; contigs of exactly this length are kept.
+- **Minimum contig length** \[500\]: contigs shorter than this many nucleotides are left out of the FASTA output; contigs of exactly this length are kept. Graph segments with no links shorter than this are left out of the graph downloads too, since each would be a contig of its own; linked segments are kept, so no link is cut.
 
 
 ## Example

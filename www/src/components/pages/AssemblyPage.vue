@@ -176,7 +176,7 @@
                   <Info class="w-3.5 h-3.5 text-gray-400 cursor-help" />
                 </TooltipTrigger>
                 <TooltipContent>
-                  <p class="max-w-xs">Contigs shorter than this, in nucleotides, are left out of the FASTA output. Contigs of exactly this length are kept.</p>
+                  <p class="max-w-xs">Contigs shorter than this, in nucleotides, are left out of the FASTA output, and graph segments with no links shorter than this are left out of the graph downloads. Contigs of exactly this length are kept.</p>
                 </TooltipContent>
               </Tooltip>
               Minimum contig length

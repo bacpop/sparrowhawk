@@ -54,6 +54,16 @@ function checkFasta(label, result) {
     return contigs;
 }
 
+/** Graph downloads leave out segments with no links shorter than the minimum contig length. */
+function checkGraphFilter(label, gfa, minContigLength) {
+    const records = gfa.split("\n").map((line) => line.split("\t"));
+    const linked = new Set(records.filter((f) => f[0] === "L").flatMap((f) => [f[1], f[3]]));
+    const short = records
+        .filter((f) => f[0] === "S" && !linked.has(f[1]))
+        .filter((f) => Number(f.find((t) => t.startsWith("LN:i:"))?.slice(5)) < minContigLength);
+    assert.deepEqual(short.map((f) => f[1]), [], `${label}: unlinked segments under ${minContigLength} nt`);
+}
+
 function check(label, { info, result, states }, multik) {
     assert.ok(info.nkmers > 0 && info.used_min_count >= 2 && info.histo.length <= 500, `${label}: preprocessing info`);
     assert.equal(info.multik, multik, `${label}: preprocessing info's multik`);
@@ -81,6 +91,7 @@ function check(label, { info, result, states }, multik) {
     // A multi-k ladder stopped by a low peak still has the graph of its last accepted k.
     assert.ok(result.outgfa.startsWith("H\tVN:Z:1.0") && result.outgfav2.startsWith("H\tVN:Z:2.0")
         && result.outdot.length > 0, `${label}: graph text`);
+    checkGraphFilter(label, result.outgfa, 500);
     return sortedCanonical(contigs);
 }
 
@@ -130,6 +141,7 @@ for (const directory of values.package) {
     const empty = assemble(api, gzFiles, { minContigLength: 30_000 });
     assert.equal(empty.result.ncontigs, 0, `${target}: the length filter should remove every contig`);
     assert.equal(empty.result.outfasta, "", `${target}: empty FASTA must still be valid gzip`);
+    checkGraphFilter(`${target} minimum 30,000`, empty.result.outgfa, 30_000);
     assert.throws(() => assemble(api, gzFiles, { ks: [20] }), /odd number/, `${target}: an even k was accepted`);
     checkProgress(target, api);
     golden(`assembler-${target}`, { single: summary(single), multik: summary(multik) }, values["update-golden"]);

@@ -73,7 +73,7 @@
               </div>
               <div>
                 <dt class="font-medium text-gray-900">Minimum contig length</dt>
-                <dd class="ml-4">Contigs shorter than this many nucleotides are left out of the FASTA output; contigs of exactly this length are kept. By default, 500.</dd>
+                <dd class="ml-4">Contigs shorter than this many nucleotides are left out of the FASTA output, and graph segments with no links shorter than this are left out of the graph downloads; contigs of exactly this length are kept. By default, 500.</dd>
               </div>
             </dl>
           </TabsContent>
