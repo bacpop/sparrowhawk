@@ -29,10 +29,10 @@
     <p class="text-sm">
       Here you can perform genome assembly of short read sequencing data. You will need your sequencing read files (in
       FASTQ format, compressed or not), that can be single files or paired-end ones (keep in mind that these tools were
-      designed for bacterial genomes, so large reads files might not work!). You can then "upload" them (though actually
+      designed for bacterial genomes: the assembler can use up to 16 GiB of memory in browsers with 64-bit WebAssembly, and 4 GiB in others, so large read files might not work!). You can then "upload" them (though actually
       you are just loading them into your computer's memory), starting the assembly process. At the end, you can
-      "download" (from memory) the final contigs in FASTA format, as well as the intermediate de Bruijn graph in
-      different formats. You can check the documentation for more information on what the different parameters do.
+      "download" (from memory) the final contigs as gzipped FASTA, as well as the intermediate de Bruijn graph in
+      different gzipped formats (DOT, GFA, and GFA2). You can check the documentation for more information on what the different parameters do.
     </p>
 
     <h3 class="mt-2 mb-2 font-medium">
@@ -42,7 +42,7 @@
       Here you can map a sequence (reads or assemblies) or more to a reference one, normally a reference assembly. This algorithm only works if the genomes are closely related (within-species distances). You
       will need first your reference sequence (in FASTA format, can be compressed), that you can "upload" (load in
       memory) and afterwards you will need to do the same with the sequence(s) you want to map. At the end you can
-      download the mapping alignment as a FASTA file and also see it with a viewer below. You can check the
+      download the mapping alignment as a FASTA file and the variants as a VCF file, and also see the alignment with a viewer below. You can check the
       documentation for more information on what the different parameters do.
     </p>
 
@@ -58,15 +58,15 @@
 
     <h3 class="mt-2 mb-2 font-medium">What can I do in the "Transmission" tab?</h3>
     <p class="text-sm">
-      Here you can create putative transmission clusters below a set distance (SNP) threshold, using single-linkage
-      clustering. You can input an alignment to compute distances from, or provide precomputed distances. If dates
+      Here you can create putative transmission clusters from an aligned FASTA file (plain or gzipped): samples whose SNP
+      distance is at or below a set threshold are linked, and linked samples form clusters (single linkage). If dates
       are provided a timeline plot will be produced. This can also be run as a secondary analysis following alignment.
     </p>
 
     <h3 class="mt-2 mb-2 font-medium">What can I do in the "Clustering" tab?</h3>
     <p class="text-sm">
       Here you can create two-dimensional embeddings (scatter plots) which are designed to cluster genetically
-      related samples next to one another. This uses the stochastic cluster embeddding / mandrake algorithm, and
+      related samples next to one another. This uses the stochastic cluster embedding / mandrake algorithm, and
       can be run from sequence alignments, accessory presence/absence matrices, or sketch databases (from sketchlib.rust).
       You can download the final embedding, and also have HDBSCAN run to find clusters in the embedding space. An animation
       of the embedding is shown as it is calculated.
@@ -155,7 +155,7 @@
         Underlying host depletion code: Deacon. <a target="_blank" href="https://github.com/bede/deacon" class="text-blue-500 underline">Link to repository</a>. <a target="_blank" href="https://doi.org/10.1101/2025.06.09.658732" class="text-blue-500 underline">Link to preprint</a>.
       </li>
       <li class="text-sm list-disc ml-5">
-        Underlying clustering code: mandrake. <a target="_blank" href="https://github.com/bacpop/mandrake.rust" class="text-blue-500 underline">Link to repository</a>. <a target="_blank" href="https://doi.org/10.1101/2025.06.09.658732" class="text-blue-500 underline">Link to preprint</a>.
+        Underlying clustering code: mandrake. <a target="_blank" href="https://github.com/bacpop/mandrake.rust" class="text-blue-500 underline">Link to repository</a>. <a target="_blank" href="https://doi.org/10.1098/rstb.2021.0237" class="text-blue-500 underline">Link to paper</a>.
       </li>
       <li class="text-sm list-disc ml-5">
         Website: <a target="_blank" href="https://github.com/bacpop/sparrowhawk" class="text-blue-500 underline">link to repository</a>.

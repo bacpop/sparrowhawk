@@ -88,14 +88,14 @@
 
       <div v-if="deaconError"
            class="mx-6 mb-4 p-3 bg-red-50 border border-red-300 rounded-md text-sm text-red-800">
-        <template v-if="deaconError === 'memory'">
-          Error during processing — most likely a memory issue. Try with fewer or smaller files.
-        </template>
-        <template v-else-if="deaconError === 'index'">
+        <template v-if="deaconError === 'index'">
           Failed to load index file — the file may be corrupted or in the wrong format.
         </template>
-        <template v-else>
+        <template v-else-if="deaconError === 'generic'">
           An unexpected error occurred. Please reset and try again.
+        </template>
+        <template v-else>
+          Error while filtering: {{ deaconError }}. If it is a memory error, try fewer or smaller files.
         </template>
       </div>
 
@@ -138,7 +138,7 @@
             <input v-bind="getInputPropsReads()" />
             <FileUp />
             <p v-if="isDragActiveReads">Drop files here ...</p>
-            <p v-else>Drop or click to upload your <b>reads file(s) (.fastq)</b></p>
+            <p v-else>Drop or click to upload your <b>FASTQ or FASTA file(s), gzipped or not</b></p>
           </div>
 
           <!-- Per-sample status list -->
@@ -186,10 +186,10 @@
                   <td class="px-3 py-2 flex gap-1 flex-wrap">
                     <Button variant="outline" size="sm" @click="downloadR1(result)">
                       <Download class="mr-1 h-3 w-3" />
-                      {{ result.outputGzip2 ? 'R1 ' : '' }}(.fastq.gz)
+                      {{ result.outputGzip2 ? 'R1 ' : '' }}({{ outputExtension(result) }})
                     </Button>
                     <Button v-if="result.outputGzip2" variant="outline" size="sm" @click="downloadR2(result)">
-                      <Download class="mr-1 h-3 w-3" /> R2 (.fastq.gz)
+                      <Download class="mr-1 h-3 w-3" /> R2 ({{ outputExtension(result) }})
                     </Button>
                   </td>
                 </tr>
@@ -222,7 +222,7 @@ import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/comp
 import VueSlider from 'vue-3-slider-component';
 import HostDepletionHelpCollapsible from "@/components/help/HostDepletionHelpCollapsible.vue";
 import { Button } from "@/components/ui/button";
-import { fastqExtensionsWithDotAndCompressList, formatBytes, formatDuration, getFilesToProcess, sampleNameOf } from "@/utils";
+import { fastxExtensionsWithDotAndCompressList, formatBytes, formatDuration, getFilesToProcess, sampleNameOf } from "@/utils";
 import { buildZipBinary, buildTarGzBinary } from "@/archiveUtils";
 import { saveBinaryFile } from "@/platform/files";
 import { DepletionResult } from "@/types";
@@ -297,23 +297,31 @@ export default defineComponent({
       });
     }
 
+    // The input's format, which the output keeps.
+    function outputExtension(result: DepletionResult): string {
+      return result.fastq ? '.fastq.gz' : '.fasta.gz';
+    }
+
+    // `mate` is 'R1' or 'R2' for a pair, and null for a single file.
+    function outputName(result: DepletionResult, mate: 'R1' | 'R2' | null): string {
+      return result.sampleName + (mate ? '_' + mate : '') + '_filtered' + outputExtension(result);
+    }
+
     async function downloadR1(result: DepletionResult): Promise<void> {
-      const name = result.sampleName + (result.outputGzip2 ? '_R1' : '') + '_filtered.fastq.gz';
-      await saveBinaryFile(result.outputGzip, name, 'application/gzip');
+      await saveBinaryFile(result.outputGzip, outputName(result, result.outputGzip2 ? 'R1' : null), 'application/gzip');
     }
 
     async function downloadR2(result: DepletionResult): Promise<void> {
       if (!result.outputGzip2) return;
-      const name = result.sampleName + '_R2_filtered.fastq.gz';
-      await saveBinaryFile(result.outputGzip2, name, 'application/gzip');
+      await saveBinaryFile(result.outputGzip2, outputName(result, 'R2'), 'application/gzip');
     }
 
     async function downloadZip(): Promise<void> {
       const files: Record<string, Uint8Array> = {};
       for (const result of Object.values(deaconResults.value)) {
-        files[result.sampleName + (result.outputGzip2 ? '_R1' : '') + '_filtered.fastq.gz'] = result.outputGzip;
+        files[outputName(result, result.outputGzip2 ? 'R1' : null)] = result.outputGzip;
         if (result.outputGzip2) {
-          files[result.sampleName + '_R2_filtered.fastq.gz'] = result.outputGzip2;
+          files[outputName(result, 'R2')] = result.outputGzip2;
         }
       }
       const bytes = buildZipBinary(files);
@@ -323,9 +331,9 @@ export default defineComponent({
     async function downloadTarGz(): Promise<void> {
       const files: Record<string, Uint8Array> = {};
       for (const result of Object.values(deaconResults.value)) {
-        files[result.sampleName + (result.outputGzip2 ? '_R1' : '') + '_filtered.fastq.gz'] = result.outputGzip;
+        files[outputName(result, result.outputGzip2 ? 'R1' : null)] = result.outputGzip;
         if (result.outputGzip2) {
-          files[result.sampleName + '_R2_filtered.fastq.gz'] = result.outputGzip2;
+          files[outputName(result, 'R2')] = result.outputGzip2;
         }
       }
       const bytes = buildTarGzBinary(files);
@@ -348,7 +356,7 @@ export default defineComponent({
       isDragActive: isDragActiveReads,
     } = useDropzone({
       onDrop: onDropReads,
-      accept: fastqExtensionsWithDotAndCompressList,
+      accept: fastxExtensionsWithDotAndCompressList,
       multiple: true,
     });
 
@@ -362,6 +370,7 @@ export default defineComponent({
       resultCount,
       store,
       resetAll,
+      outputExtension,
       downloadR1,
       downloadR2,
       downloadZip,

@@ -365,12 +365,6 @@ export default defineComponent({
       return availableAdapters.value.map(a => ({ label: a.name, value: a.index }));
     });
 
-    // cubecl initialises the device once per wasm instance, so a new value needs a fresh
-    // worker; statics reset with the instance, which is all the guard checks.
-    watch(gpu_tasks_max, () => {
-      if (use_gpu.value && allResults_esm.value.backend === "webgpu") initEmbedderWorkers(1);
-    });
-
     function onDropSample(acceptFiles: File[]): void {
       uploadedFileNames.value = acceptFiles.map(f => f.name);
       embedFile({

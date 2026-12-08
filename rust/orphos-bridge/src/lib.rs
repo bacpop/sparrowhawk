@@ -129,7 +129,7 @@ impl OrphosData {
     pub fn call_genes(&mut self) {
         log::info!("Analysing FASTA file. Getting config struct.");
         let orphosconfig = self.orphos_config();
-        let mut analyser = OrphosAnalyzer::new(orphosconfig);
+        let analyser = OrphosAnalyzer::new(orphosconfig);
         let mut all_results = Vec::new();
         self.cds_fasta.clear();
 
@@ -179,10 +179,15 @@ impl OrphosData {
                     );
                     continue;
                 }
-                let mut tmpres = analyser
-                    .analyze_sequence_bytes_with_training(&tmpvec, tmpid, tmpdesc, training.clone())
+                let tmpres = analyser
+                    .analyze_numbered_sequence_with_training(
+                        &tmpvec,
+                        tmpid,
+                        tmpdesc,
+                        record_number,
+                        training.clone(),
+                    )
                     .expect("Error analysing FASTA record.");
-                number_genes_by_record(&mut tmpres, record_number);
                 append_cds_fasta_records(&tmpres, &tmpvec, &mut self.cds_fasta);
                 all_results.push(tmpres);
             }
@@ -208,10 +213,9 @@ impl OrphosData {
                     );
                     continue;
                 }
-                let mut tmpres = analyser
-                    .analyze_sequence_bytes(&tmpvec, tmpid, tmpdesc)
+                let tmpres = analyser
+                    .analyze_numbered_sequence(&tmpvec, tmpid, tmpdesc, record_number)
                     .expect("Error analysing FASTA record.");
-                number_genes_by_record(&mut tmpres, record_number);
                 append_cds_fasta_records(&tmpres, &tmpvec, &mut self.cds_fasta);
                 all_results.push(tmpres);
             }
@@ -314,6 +318,7 @@ impl OrphosData {
         OrphosConfig {
             metagenomic: self.metag,
             closed_ends: self.closed_ends,
+            circular: false,
             mask_n_runs: self.mask_n_runs,
             force_non_sd: self.force_non_sd,
             quiet: true,
@@ -361,16 +366,6 @@ impl AmrAnnotation {
 /// the input. Each record is analysed alone, so orphos numbers every record's genes `1_1`, `1_2`…, which
 /// would repeat IDs across records: the GFF must not, and the gene metadata and the AMR annotation look
 /// genes up by ID.
-fn number_genes_by_record(result: &mut OrphosResults, record: usize) {
-    for (index, gene) in result.genes.iter_mut().enumerate() {
-        let identifier = &mut gene.annotation.identifier;
-        let gene_number = identifier
-            .split_once('_')
-            .map_or_else(|| (index + 1).to_string(), |(_, number)| number.to_string());
-        *identifier = format!("{record}_{gene_number}");
-    }
-}
-
 fn append_cds_fasta_records(result: &OrphosResults, sequence: &[u8], output: &mut Vec<u8>) {
     for gene in &result.genes {
         let begin = gene

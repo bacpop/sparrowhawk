@@ -17,7 +17,7 @@
                   <Info class="w-3.5 h-3.5 text-gray-400 cursor-help" />
                 </TooltipTrigger>
                 <TooltipContent>
-                  <p class="max-w-xs">Maximum pairwise SNP distance for two samples to be placed in the same transmission cluster.</p>
+                  <p class="max-w-xs">Maximum pairwise SNP distance for two samples to be linked. Clusters are groups of linked samples (single linkage), so two samples in one cluster can be further apart than this.</p>
                 </TooltipContent>
               </Tooltip>
               SNP threshold

@@ -25,6 +25,9 @@ let esmStallTimer: ReturnType<typeof setInterval> | undefined;
 let esmLastProgressAt = 0;
 let esmLastGpuEventAt = 0;
 let esmGpuProven = false;
+// The GPU settings the embedder worker's wasm instance set its device up with. cubecl does that
+// once per instance, so a GPU run asking for other settings needs a fresh worker.
+let esmGpuDevice: { powerPref: number, tasksMax: number } | null = null;
 
 // Wall-clock batch timers for the pooled tabs' summary lines (main thread; batch =
 // from dispatch with nothing in flight until the in-flight set empties again).
@@ -1199,6 +1202,7 @@ export default {
                     removedReads: msg.data.removed,
                     outputGzip:   msg.data.outputGzip,
                     outputGzip2:  msg.data.outputGzip2 ?? null,
+                    fastq:        msg.data.fastq,
                     elapsedMs:    msg.data.elapsedMs,
                     wasmMemoryBytes: msg.data.wasmMemoryBytes,
                 });
@@ -1299,6 +1303,7 @@ export default {
         for (const worker of state.workerState.workers_esm) {
             worker.terminate();
         }
+        esmGpuDevice = null;
         // The new instance holds no model, and cubecl's one-shot GPU init is reset with it.
         commit("setEsmModelUnloaded");
         const pool: Worker[] = [];
@@ -1385,8 +1390,7 @@ export default {
         const {commit, dispatch, state} = context;
         commit("resetAllResults_esm");
 
-        const pool = state.workerState.workers_esm;
-        if (!pool.length) {
+        if (!state.workerState.workers_esm.length) {
             console.log("No embedder worker available");
             commit("setEsmError", "worker");
             return;
@@ -1401,6 +1405,16 @@ export default {
             commit("setEsmError", "fasta");
             return;
         }
+
+        if (payload.use_gpu) {
+            const device = {powerPref: payload.gpu_power_pref, tasksMax: payload.gpu_tasks_max};
+            if (esmGpuDevice !== null
+                && (esmGpuDevice.powerPref !== device.powerPref || esmGpuDevice.tasksMax !== device.tasksMax)) {
+                await dispatch("initEmbedderWorkers", 1);
+            }
+            esmGpuDevice = device;
+        }
+        const pool = state.workerState.workers_esm;
 
         const sampleName = file.name.replace(regExpForAnyProteinFasta, "");
         console.log(`Queuing embedding for sample: ${sampleName}`);

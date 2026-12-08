@@ -23,7 +23,7 @@
             <p>
               Here you can perform genome assembly of short read sequencing data. You will need your sequencing read files (in
               FASTQ format, compressed or not), that can be single files or paired-end ones (keep in mind that these tools were
-              designed for bacterial genomes, so large reads files might not work!). This tab uses <a href="https://github.com/bacpop/sparrowhawk-asm" target="_blank" class="text-blue-600 hover:underline">sparrowhawk-asm</a> under the hood.
+              designed for bacterial genomes: the assembler can use up to 16 GiB of memory in browsers with 64-bit WebAssembly, and 4 GiB in others, so large read files might not work!). This tab uses <a href="https://github.com/bacpop/sparrowhawk-asm" target="_blank" class="text-blue-600 hover:underline">sparrowhawk-asm</a> under the hood.
             </p>
 
             <p>
@@ -57,7 +57,7 @@
               </div>
               <div>
                 <dt class="font-medium text-gray-900">Multi-k</dt>
-                <dd class="ml-4">Assembles at several k in turn, each seeded with the contigs of the previous one, instead of at the single k above. Leave the k values empty for the default ladder (21, 31, 41, 55, 71, and up to the read length), or give odd values in ascending order, separated by commas. Slower, and usually more contiguous. Off by default.</dd>
+                <dd class="ml-4">Assembles at several k in turn, each seeded with the contigs of the previous one, instead of at the single k above. Leave the k values empty for the default ladder (21, 31, 41, 55, 71, then steps of 20 up to 10 bases under the longest read, at most 255), or give odd values in ascending order, separated by commas; later values not below the longest read are dropped. Slower, and usually more contiguous. Off by default.</dd>
               </div>
               <div>
                 <dt class="font-medium text-gray-900">Automatic read quality filtering / Minimum read quality</dt>
@@ -65,10 +65,10 @@
               </div>
               <div>
                 <dt class="font-medium text-gray-900">Automatic minimum count setting / Min counts for k-mer filtering</dt>
-                <dd class="ml-4">On by default: the minimum count a k-mer needs is fitted from the k-mer spectrum, separately for each k. Disable it to set the minimum count yourself (by default 5). Memory usage could increase.</dd>
+                <dd class="ml-4">On by default: the minimum count a k-mer needs is fitted from the k-mer spectrum, separately for each k. Disable it to set the minimum count yourself: an integer up to 30, and at least 2 with the Bloom filter on (by default 5). Memory usage could increase.</dd>
               </div>
               <div>
-                <dt class="font-medium text-gray-900">Use Bloom filter for preprocessing</dt>
+                <dt class="font-medium text-gray-900">Use Bloom filter</dt>
                 <dd class="ml-4">Counts k-mers with much less memory, at the cost of rare false-positive k-mers. On by default, as in the command-line tool.</dd>
               </div>
               <div>

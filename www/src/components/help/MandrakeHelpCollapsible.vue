@@ -53,11 +53,39 @@
             <dl class="space-y-3">
               <div>
                 <dt class="font-medium text-gray-900">Input formats</dt>
-                <dd class="ml-4">FASTA/FASTQ inputs are treated as aligned sequences; Rtab/TSV inputs are accessory profiles. Sketch databases require both paired files.</dd>
+                <dd class="ml-4">FASTA inputs (.fa, .fasta, .fas, .fna, optionally gzipped) are treated as aligned sequences; Rtab/TSV inputs are accessory profiles. Sketch databases require both paired files (.skm and .skd).</dd>
               </div>
               <div>
                 <dt class="font-medium text-gray-900">Sparsification</dt>
-                <dd class="ml-4">Keep a fixed number of nearest neighbours or retain distances below a strict normalized threshold.</dd>
+                <dd class="ml-4">Keep a fixed number of nearest neighbours per sample (by default 15; 0 keeps every pair), or retain distances strictly below a normalized threshold in (0, 1] (by default 0.5). Sketch databases support nearest neighbours only.</dd>
+              </div>
+              <div>
+                <dt class="font-medium text-gray-900">Sketch distance</dt>
+                <dd class="ml-4">Core distance (needs at least two k-mer lengths in the database), or the Jaccard distance at one k-mer length read from the .skm file.</dd>
+              </div>
+              <div>
+                <dt class="font-medium text-gray-900">Perplexity</dt>
+                <dd class="ml-4">Balances local against global structure; from 5 to 100, by default 30.</dd>
+              </div>
+              <div>
+                <dt class="font-medium text-gray-900">Maximum updates</dt>
+                <dd class="ml-4">Number of stochastic updates; by default 1,000,000. Increase it for more samples.</dd>
+              </div>
+              <div>
+                <dt class="font-medium text-gray-900">Repulsion samples</dt>
+                <dd class="ml-4">Repulsions per update; by default 5.</dd>
+              </div>
+              <div>
+                <dt class="font-medium text-gray-900">Learning rate</dt>
+                <dd class="ml-4">Initial step size, which decreases linearly over the run; by default 1.</dd>
+              </div>
+              <div>
+                <dt class="font-medium text-gray-900">Use initial exaggeration</dt>
+                <dd class="ml-4">Off by default; makes attraction four times stronger during the first 10% of updates.</dd>
+              </div>
+              <div>
+                <dt class="font-medium text-gray-900">Add progress sounds</dt>
+                <dd class="ml-4">Off by default; plays a tone pair for each embedding frame.</dd>
               </div>
               <div>
                 <dt class="font-medium text-gray-900">HDBSCAN</dt>

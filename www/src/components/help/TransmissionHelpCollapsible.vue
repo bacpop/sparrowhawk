@@ -22,7 +22,7 @@
           <TabsContent value="overview" class="space-y-4">
             <p>
               Use this tab to run transmission clustering from an alignment that has already been generated elsewhere.
-              The clustering uses single-linkage components under the selected SNP threshold.
+              The clustering uses single-linkage components: two samples are linked when their SNP distance is at or below the selected threshold. The results are an interactive transmission graph, a cluster table you can download as TSV (transmission_clusters.tsv), and a neighbour-joining tree from the same distances.
             </p>
             <p>
               SNP distances are computed from aligned columns. Positions with gaps, Ns, or ambiguity codes in either
@@ -34,15 +34,15 @@
             <dl class="space-y-3">
               <div>
                 <dt class="font-medium text-gray-900">Alignment</dt>
-                <dd class="ml-4">Upload an aligned FASTA file, plain or gzip-compressed (.gz), such as the alignment downloaded from the Alignment tab. Files ending in .aln are accepted when their content is FASTA-formatted.</dd>
+                <dd class="ml-4">Upload an aligned FASTA file, plain or gzip-compressed (.gz), such as the alignment downloaded from the Alignment tab. Files ending in .aln are accepted when their content is FASTA-formatted. If it was saved in several parts, join them into one file first.</dd>
               </div>
               <div>
                 <dt class="font-medium text-gray-900">SNP threshold</dt>
-                <dd class="ml-4">Maximum pairwise SNP distance for two samples to be connected in the transmission graph.</dd>
+                <dd class="ml-4">Maximum pairwise SNP distance for two samples to be connected in the transmission graph. From 1 to 1000; by default, 20.</dd>
               </div>
               <div>
                 <dt class="font-medium text-gray-900">Metadata</dt>
-                <dd class="ml-4">Optionally upload a CSV with ID, date, and location columns to show timelines and split clusters by location.</dd>
+                <dd class="ml-4">Optionally drop or select one CSV file with ID, date (yyyy-mm-dd), and location columns; IDs are matched to sample names, ignoring sequence file extensions. Dates show timelines and, with Enable location matching ticked, clusters are also split by location.</dd>
               </div>
             </dl>
           </TabsContent>

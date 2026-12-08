@@ -51,7 +51,7 @@
                   <Info class="w-3.5 h-3.5 text-gray-400 cursor-help" />
                 </TooltipTrigger>
                 <TooltipContent>
-                  <p class="max-w-xs">Controls how many samples have their split k-mers extracted at once. One additional worker computes distances and builds the alignment and tree. More workers can use more memory. The default is two.</p>
+                  <p class="max-w-xs">Controls how many samples have their split k-mers extracted at once. One additional worker computes distances and builds the alignment and tree. More workers can use more memory. The default is two (one on machines with two or fewer cores).</p>
                 </TooltipContent>
               </Tooltip>
               Split-k-mer extraction workers
@@ -105,7 +105,7 @@
                   <Info class="w-3.5 h-3.5 text-gray-400 cursor-help" />
                 </TooltipTrigger>
                 <TooltipContent>
-                  <p class="max-w-xs">For reads, retain split k-mers seen at least this many times. A value of 0 disables count filtering.</p>
+                  <p class="max-w-xs">For reads, retain split k-mers seen at least this many times. A value of 0 or 1 disables count filtering.</p>
                 </TooltipContent>
               </Tooltip>
               Min counts for k-mer filtering (reads only)
@@ -142,7 +142,7 @@
               <VueSlider class="flex-grow"
                          v-model="proportion_reads"
                          :lazy="true"
-                         :min="0"
+                         :min="0.05"
                          :max="1"
                          :interval="0.05"
                          :disabled="isProcessingAny"
@@ -250,7 +250,7 @@
                     <Info class="w-3.5 h-3.5 text-gray-400 cursor-help" />
                   </TooltipTrigger>
                   <TooltipContent>
-                    <p class="max-w-xs">Maximum pairwise SNP distance for two samples to be placed in the same transmission cluster.</p>
+                    <p class="max-w-xs">Maximum pairwise SNP distance for two samples to be linked. Clusters are groups of linked samples (single linkage), so two samples in one cluster can be further apart than this.</p>
                   </TooltipContent>
                 </Tooltip>
                 SNP threshold

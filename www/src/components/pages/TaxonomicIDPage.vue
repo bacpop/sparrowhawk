@@ -80,7 +80,7 @@
               <VueSlider class="flex-grow"
                          v-model="proportion_reads"
                          :lazy="true"
-                         :min="0"
+                         :min="0.05"
                          :max="1"
                          :interval="0.05"
                          :disabled="isIdentifying"

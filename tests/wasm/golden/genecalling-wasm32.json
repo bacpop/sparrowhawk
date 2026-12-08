@@ -12,7 +12,7 @@
     "genome": "GCA_004138665.1.fasta.gz",
     "genes": 5185,
     "sequences": 3,
-    "gff": "13d8d81befa2f398f4cecb007640b6600398e48a5e2bf9906b0514b02f6144b2",
+    "gff": "681e7ff5e45fd93e30e836b3b8dfc0a29d400a21794818e463f1c106abb6735e",
     "amr": [
       "aph(3'')-Ib",
       "armA",

@@ -21,6 +21,17 @@ const GENE_COLOR = '#6b7280';
 // sticky one, so it stays.
 const HIDE_MENU_BAR = '.gene-calling-jbrowse .MuiAppBar-positionStatic { display: none; }';
 
+// JBrowse sizes its layout to the window (height: 100vh on the app's root grid and on its main column),
+// so in our fixed-height box the feature drawer and the views were clipped instead of scrolling. Each
+// level fills the box instead: JBrowse's wrapper (inline, from its `all: initial`), the CSS baseline, the
+// root grid, and the main column (the one holding the AppBar).
+const FIT_TO_BOX = [
+    '.gene-calling-jbrowse-box > div { display: block; height: 100%; }',
+    '.gene-calling-jbrowse-box .MuiScopedCssBaseline-root { height: 100%; }',
+    '.gene-calling-jbrowse-box .MuiScopedCssBaseline-root > div { height: 100%; }',
+    '.gene-calling-jbrowse-box .MuiScopedCssBaseline-root > div > div:has(> .MuiAppBar-root) { height: 100%; }',
+].join('\n');
+
 function getFeatureValue(feature: any, key: string): string {
     if (!feature) return '';
     const lower = key.toLowerCase();
@@ -177,9 +188,9 @@ export function GeneCallingGenomeViewer(props: GeneCallingGenomeViewerProps) {
     }, [assemblyConfig, geneTrackConfig, props.fileName, props.faiUrl]);
 
     return React.createElement('div', { className: 'gene-calling-jbrowse', style: { width: '100%', border: '1px solid #d1d5db', borderRadius: 8, overflow: 'hidden' } },
-        React.createElement('style', null, HIDE_MENU_BAR),
+        React.createElement('style', null, HIDE_MENU_BAR + '\n' + FIT_TO_BOX),
         error ? React.createElement('div', { style: { padding: 12, background: '#fef2f2', borderBottom: '1px solid #fecaca', color: '#991b1b' } }, error) : null,
-        React.createElement('div', { style: { width: '100%', minHeight: heightPx, maxHeight: heightPx, overflow: 'hidden' } },
+        React.createElement('div', { className: 'gene-calling-jbrowse-box', style: { width: '100%', height: heightPx, overflow: 'hidden' } },
             viewState ? React.createElement(JBrowseApp, { viewState }) : React.createElement('div', { style: { padding: 12, color: '#6b7280' } }, 'Loading JBrowse...')
         )
     );

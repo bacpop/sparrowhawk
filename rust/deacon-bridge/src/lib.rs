@@ -1,14 +1,20 @@
-use std::io::Cursor;
-use std::io::Write;
+use std::io::{Cursor, Write};
 use std::sync::Arc;
 
+use flate2::write::GzEncoder;
 use flate2::Compression;
-use flate2::write::{GzEncoder, MultiGzDecoder};
 use js_sys::{Object, Reflect};
 use wasm_bindgen::prelude::*;
+use wasm_bindgen_file_reader::WebSysFile;
 
 use deacon::minimizers::{Buffers, KmerHasher};
 use deacon::{MinimizerSet, MinimizerVec, RapidHashSet};
+
+mod fastx;
+use fastx::{FastxRecords, OwnedRecord};
+
+// Kept records are compressed in batches of about this many bytes, so uncompressed output never piles up.
+const COMPRESS_BATCH_BYTES: usize = 8 * 1024 * 1024;
 
 struct WasmIndexInner {
     minimizers: MinimizerSet,
@@ -43,8 +49,8 @@ impl WasmIndex {
     }
 }
 
-#[wasm_bindgen]
-pub struct WasmFilterSession {
+/// Decides which reads, or read pairs, a session keeps.
+struct Classifier {
     index: Arc<WasmIndexInner>,
     deplete: bool,
     abs_threshold: usize,
@@ -52,10 +58,139 @@ pub struct WasmFilterSession {
     hasher: KmerHasher,
     buffers: Buffers,
     seen: MinimizerSet,
-    parser: SeqChunkParser,
+}
+
+impl Classifier {
+    fn new(index: &WasmIndex, deplete: bool, abs_threshold: usize, rel_threshold: f64) -> Self {
+        let k = index.inner.header.kmer_length();
+        let (buffers, seen) = if k <= 32 {
+            (
+                Buffers::new_u64(),
+                MinimizerSet::U64(RapidHashSet::default()),
+            )
+        } else {
+            (
+                Buffers::new_u128(),
+                MinimizerSet::U128(RapidHashSet::default()),
+            )
+        };
+        Classifier {
+            index: Arc::clone(&index.inner),
+            deplete,
+            abs_threshold,
+            rel_threshold,
+            hasher: KmerHasher::new(k as usize),
+            buffers,
+            seen,
+        }
+    }
+
+    /// Whether to keep a read, or a pair given as its two mates. The distinct index minimizers the
+    /// mates share with the index, counted over both together, must reach the larger of the absolute
+    /// threshold and the relative one times their minimizers (at least one) to classify them as host.
+    /// Mates shorter than k have no minimizers; with no mate long enough, the read or pair cannot be
+    /// classified, and is kept only when depleting.
+    fn keep(&mut self, mates: &[&[u8]]) -> bool {
+        let k = self.index.header.kmer_length();
+        let w = self.index.header.window_size();
+        clear_minimizer_set(&mut self.seen);
+        let mut num_minimizers = 0;
+        let mut classifiable = false;
+        for &seq in mates {
+            if seq.len() < k as usize {
+                continue;
+            }
+            classifiable = true;
+            deacon::minimizers::fill_minimizers(seq, &self.hasher, k, w, 0.0, &mut self.buffers);
+            num_minimizers += self.buffers.minimizers.len();
+            insert_hits(
+                &self.buffers.minimizers,
+                &self.index.minimizers,
+                &mut self.seen,
+            );
+        }
+        if !classifiable {
+            return self.deplete;
+        }
+        let hit_count = self.seen.len();
+        let rel_required = if num_minimizers == 0 {
+            0
+        } else {
+            ((self.rel_threshold * num_minimizers as f64).round() as usize).max(1)
+        };
+        let required = self.abs_threshold.max(rel_required);
+        if self.deplete {
+            hit_count < required
+        } else {
+            hit_count >= required
+        }
+    }
+}
+
+/// One input file being read, and the gzipped output of its kept records.
+struct Mate {
+    name: String,
+    records: FastxRecords,
+    raw: Vec<u8>,
+    encoder: GzEncoder<Vec<u8>>,
+}
+
+impl Mate {
+    fn open(file: web_sys::File) -> Result<Self, JsValue> {
+        let name = file.name();
+        let records =
+            FastxRecords::open(WebSysFile::new(file)).map_err(|error| file_error(&name, error))?;
+        Ok(Mate {
+            name,
+            records,
+            raw: Vec::new(),
+            encoder: GzEncoder::new(Vec::new(), Compression::new(2)),
+        })
+    }
+
+    fn next_record(&mut self) -> Result<Option<OwnedRecord>, JsValue> {
+        self.records
+            .next()
+            .transpose()
+            .map_err(|error| file_error(&self.name, error))
+    }
+
+    /// Writes a kept record, compressing the pending output once it is large enough.
+    fn write(&mut self, record: &OwnedRecord) -> Result<(), JsValue> {
+        write_record(
+            &mut self.raw,
+            &record.header,
+            &record.seq,
+            record.qual.as_deref(),
+        )
+        .map_err(|error| file_error(&self.name, error))?;
+        if self.raw.len() >= COMPRESS_BATCH_BYTES {
+            self.encoder
+                .write_all(&self.raw)
+                .map_err(|error| file_error(&self.name, error))?;
+            self.raw.clear();
+        }
+        Ok(())
+    }
+
+    /// The whole gzipped output.
+    fn finish(mut self) -> Result<Vec<u8>, JsValue> {
+        self.encoder
+            .write_all(&self.raw)
+            .map_err(|error| file_error(&self.name, error))?;
+        self.encoder
+            .finish()
+            .map_err(|error| file_error(&self.name, error))
+    }
+}
+
+/// Filters one sample: a file, or an R1/R2 pair.
+#[wasm_bindgen]
+pub struct WasmFilterSession {
+    classifier: Classifier,
     stats: FilterStats,
-    gz_decoder: Option<MultiGzDecoder<Vec<u8>>>,
-    gz_encoder: Option<GzEncoder<Vec<u8>>>,
+    outputs: [Vec<u8>; 2],
+    fastq: bool,
 }
 
 #[wasm_bindgen]
@@ -66,206 +201,85 @@ impl WasmFilterSession {
         deplete: bool,
         abs_threshold: usize,
         rel_threshold: f64,
-        decompress_input: bool,
-        compress_output: bool,
     ) -> WasmFilterSession {
-        let k = index.inner.header.kmer_length();
-        let hasher = KmerHasher::new(k as usize);
-        let buffers = if k <= 32 {
-            Buffers::new_u64()
-        } else {
-            Buffers::new_u128()
-        };
-
-        let seen = if k <= 32 {
-            MinimizerSet::U64(RapidHashSet::default())
-        } else {
-            MinimizerSet::U128(RapidHashSet::default())
-        };
-
-        let gz_decoder = if decompress_input {
-            Some(MultiGzDecoder::new(Vec::new()))
-        } else {
-            None
-        };
-        let gz_encoder = if compress_output {
-            Some(GzEncoder::new(Vec::new(), Compression::new(2)))
-        } else {
-            None
-        };
-
         WasmFilterSession {
-            index: Arc::clone(&index.inner),
-            deplete,
-            abs_threshold,
-            rel_threshold,
-            hasher,
-            buffers,
-            seen,
-            parser: SeqChunkParser::new(),
+            classifier: Classifier::new(index, deplete, abs_threshold, rel_threshold),
             stats: FilterStats::default(),
-            gz_decoder,
-            gz_encoder,
+            outputs: [Vec::new(), Vec::new()],
+            fastq: true,
         }
     }
 
-    pub fn push_chunk(&mut self, chunk: &[u8]) -> Result<Vec<u8>, JsValue> {
-        // Step 1: Decompress if needed, or pass through directly
-        let decompressed;
-        let input = if let Some(ref mut decoder) = self.gz_decoder {
-            decoder
-                .write_all(chunk)
-                .map_err(|e| JsValue::from_str(&format!("Decompression error: {}", e)))?;
-            decompressed = std::mem::take(decoder.get_mut());
-            &decompressed[..]
-        } else {
-            chunk
-        };
-
-        // Step 2: Parse FASTQ records and filter
-        let mut raw_output = Vec::new();
-        let records = self
-            .parser
-            .push_chunk(input)
-            .map_err(|e| JsValue::from_str(&e))?;
-        for record in records {
-            self.process_record(
-                &record.header,
-                &record.seq,
-                record.qual.as_deref(),
-                &mut raw_output,
-            )?;
+    /// Filters one file, or an R1/R2 pair pair by pair, so both outputs keep the same pairs. The files
+    /// are read as the assembler and sketchlib read them (see `fastx`). Fails if the two files differ
+    /// in format or in their number of records.
+    pub fn filter(
+        &mut self,
+        file1: web_sys::File,
+        file2: Option<web_sys::File>,
+    ) -> Result<(), JsValue> {
+        let mut mates = std::iter::once(file1)
+            .chain(file2)
+            .map(Mate::open)
+            .collect::<Result<Vec<_>, _>>()?;
+        self.fastq = mates[0].records.is_fastq();
+        if mates
+            .iter()
+            .any(|mate| mate.records.is_fastq() != self.fastq)
+        {
+            return Err(JsValue::from_str(
+                "The two files of the pair must both be FASTQ, or both FASTA",
+            ));
         }
-
-        // Step 3: Compress output if needed
-        if let Some(ref mut encoder) = self.gz_encoder {
-            if !raw_output.is_empty() {
-                encoder
-                    .write_all(&raw_output)
-                    .map_err(|e| JsValue::from_str(&format!("Compression error: {}", e)))?;
-                // Encourage incremental output so the browser doesn't receive one
-                // huge final chunk at finish.
-                encoder
-                    .flush()
-                    .map_err(|e| JsValue::from_str(&format!("Compression flush error: {}", e)))?;
-            }
-            Ok(std::mem::take(encoder.get_mut()))
-        } else {
-            Ok(raw_output)
-        }
-    }
-
-    pub fn finish(&mut self) -> Result<Vec<u8>, JsValue> {
-        let mut raw_output = Vec::new();
-
-        // Finish decompression and process any remaining bytes
-        if let Some(decoder) = self.gz_decoder.take() {
-            let remaining = decoder
-                .finish()
-                .map_err(|e| JsValue::from_str(&format!("Decompression finish error: {}", e)))?;
-            if !remaining.is_empty() {
-                let records = self
-                    .parser
-                    .push_chunk(&remaining)
-                    .map_err(|e| JsValue::from_str(&e))?;
-                for record in records {
-                    self.process_record(
-                        &record.header,
-                        &record.seq,
-                        record.qual.as_deref(),
-                        &mut raw_output,
-                    )?;
+        loop {
+            let next = mates
+                .iter_mut()
+                .map(Mate::next_record)
+                .collect::<Result<Vec<_>, _>>()?;
+            let records: Vec<OwnedRecord> = match next.iter().filter(|r| r.is_some()).count() {
+                0 => break,
+                n if n == next.len() => next.into_iter().flatten().collect(),
+                _ => {
+                    return Err(JsValue::from_str(
+                        "The two files of the pair hold different numbers of reads",
+                    ))
+                }
+            };
+            records
+                .iter()
+                .for_each(|record| self.stats.read_in(&record.seq));
+            let seqs: Vec<&[u8]> = records.iter().map(|record| record.seq.as_slice()).collect();
+            if self.classifier.keep(&seqs) {
+                for (mate, record) in mates.iter_mut().zip(&records) {
+                    self.stats.read_out(&record.seq);
+                    mate.write(record)?;
                 }
             }
         }
-
-        // Finish parsing (flush any pending partial record)
-        let records = self.parser.finish().map_err(|e| JsValue::from_str(&e))?;
-        for record in records {
-            self.process_record(
-                &record.header,
-                &record.seq,
-                record.qual.as_deref(),
-                &mut raw_output,
-            )?;
+        for (output, mate) in self.outputs.iter_mut().zip(mates) {
+            *output = mate.finish()?;
         }
-
-        // Finish compression
-        if let Some(mut encoder) = self.gz_encoder.take() {
-            if !raw_output.is_empty() {
-                encoder
-                    .write_all(&raw_output)
-                    .map_err(|e| JsValue::from_str(&format!("Compression error: {}", e)))?;
-            }
-            encoder
-                .finish()
-                .map_err(|e| JsValue::from_str(&format!("Compression finish error: {}", e)))
-        } else {
-            Ok(raw_output)
-        }
-    }
-
-    pub fn stats(&self) -> Result<JsValue, JsValue> {
-        let stats_obj = Object::new();
-        set_field(&stats_obj, "readsIn", self.stats.reads_in)?;
-        set_field(&stats_obj, "readsOut", self.stats.reads_out)?;
-        set_field(&stats_obj, "basesIn", self.stats.bases_in)?;
-        set_field(&stats_obj, "basesOut", self.stats.bases_out)?;
-        Ok(stats_obj.into())
-    }
-
-    pub fn pending_bytes(&self) -> usize {
-        self.parser.pending_bytes()
-    }
-
-    pub fn output_compressed(&self) -> bool {
-        self.gz_encoder.is_some()
-    }
-
-    fn process_record(
-        &mut self,
-        header: &[u8],
-        seq: &[u8],
-        qual: Option<&[u8]>,
-        output: &mut Vec<u8>,
-    ) -> Result<(), JsValue> {
-        let k = self.index.header.kmer_length();
-        let w = self.index.header.window_size();
-
-        self.stats.reads_in += 1;
-        self.stats.bases_in += seq.len() as u64;
-
-        let keep = if seq.len() < k as usize {
-            self.deplete
-        } else {
-            deacon::minimizers::fill_minimizers(seq, &self.hasher, k, w, 0.0, &mut self.buffers);
-            let num_minimizers = self.buffers.minimizers.len();
-            let hit_count = count_hits_into(
-                &self.buffers.minimizers,
-                &self.index.minimizers,
-                &mut self.seen,
-            );
-            let rel_required = if num_minimizers == 0 {
-                0
-            } else {
-                ((self.rel_threshold * num_minimizers as f64).round() as usize).max(1)
-            };
-            let required = self.abs_threshold.max(rel_required);
-            if self.deplete {
-                hit_count < required
-            } else {
-                hit_count >= required
-            }
-        };
-
-        if keep {
-            self.stats.reads_out += 1;
-            self.stats.bases_out += seq.len() as u64;
-            write_record(output, header, seq, qual)
-                .map_err(|e| JsValue::from_str(&format!("Output write error: {}", e)))?;
-        }
-
         Ok(())
+    }
+
+    /// The gzipped output of the first file (R1), handed over once.
+    pub fn take_output1(&mut self) -> Vec<u8> {
+        std::mem::take(&mut self.outputs[0])
+    }
+
+    /// The gzipped output of the second file (R2), handed over once; empty for a single file.
+    pub fn take_output2(&mut self) -> Vec<u8> {
+        std::mem::take(&mut self.outputs[1])
+    }
+
+    /// Whether the input, and so the output, is FASTQ rather than FASTA.
+    pub fn is_fastq(&self) -> bool {
+        self.fastq
+    }
+
+    /// Reads (not pairs) in and out, over both files.
+    pub fn stats(&self) -> Result<JsValue, JsValue> {
+        self.stats.to_js()
     }
 }
 
@@ -277,366 +291,29 @@ struct FilterStats {
     bases_out: u64,
 }
 
-struct SeqRecord {
-    header: Vec<u8>,
-    seq: Vec<u8>,
-    qual: Option<Vec<u8>>, // None for FASTA
+impl FilterStats {
+    fn read_in(&mut self, seq: &[u8]) {
+        self.reads_in += 1;
+        self.bases_in += seq.len() as u64;
+    }
+
+    fn read_out(&mut self, seq: &[u8]) {
+        self.reads_out += 1;
+        self.bases_out += seq.len() as u64;
+    }
+
+    fn to_js(&self) -> Result<JsValue, JsValue> {
+        let stats_obj = Object::new();
+        set_field(&stats_obj, "readsIn", self.reads_in)?;
+        set_field(&stats_obj, "readsOut", self.reads_out)?;
+        set_field(&stats_obj, "basesIn", self.bases_in)?;
+        set_field(&stats_obj, "basesOut", self.bases_out)?;
+        Ok(stats_obj.into())
+    }
 }
 
-#[derive(Clone, Copy, PartialEq)]
-enum SeqFormat {
-    Fasta,
-    Fastq,
-}
-
-struct SeqChunkParser {
-    pending: Vec<u8>,
-    format: Option<SeqFormat>,
-    /// FASTQ: number of newlines seen in the current partial record (0..=3)
-    newlines_in_partial: u8,
-    /// Offset into `pending` where the current incomplete record starts
-    record_start: usize,
-    /// FASTA: accumulated sequence bytes for the current record
-    fasta_seq: Vec<u8>,
-    /// FASTA: header of the current record being accumulated
-    fasta_header: Option<Vec<u8>>,
-}
-
-impl SeqChunkParser {
-    fn new() -> Self {
-        Self {
-            pending: Vec::new(),
-            format: None,
-            newlines_in_partial: 0,
-            record_start: 0,
-            fasta_seq: Vec::new(),
-            fasta_header: None,
-        }
-    }
-
-    fn pending_bytes(&self) -> usize {
-        self.pending.len()
-    }
-
-    fn push_chunk(&mut self, chunk: &[u8]) -> Result<Vec<SeqRecord>, String> {
-        if chunk.is_empty() {
-            return Ok(Vec::new());
-        }
-
-        self.pending.extend_from_slice(chunk);
-
-        // Auto-detect format from the first non-whitespace byte
-        if self.format.is_none() {
-            let first = self.pending.iter().find(|&&b| b != b'\n' && b != b'\r');
-            match first {
-                Some(b'@') => self.format = Some(SeqFormat::Fastq),
-                Some(b'>') => self.format = Some(SeqFormat::Fasta),
-                Some(_) => return Err(
-                    "Cannot detect format: first record must start with '@' (FASTQ) or '>' (FASTA)"
-                        .to_string(),
-                ),
-                None => return Ok(Vec::new()), // only whitespace so far
-            }
-        }
-
-        match self.format.unwrap() {
-            SeqFormat::Fastq => self.scan_fastq(),
-            SeqFormat::Fasta => self.scan_fasta(),
-        }
-    }
-
-    fn finish(&mut self) -> Result<Vec<SeqRecord>, String> {
-        // If there's trailing data without a final newline, append one to flush it
-        if !self.pending.is_empty() {
-            let last = *self.pending.last().unwrap();
-            if last != b'\n' {
-                self.pending.push(b'\n');
-            }
-        }
-
-        let records = match self.format.unwrap_or(SeqFormat::Fastq) {
-            SeqFormat::Fastq => {
-                let records = self.scan_fastq()?;
-                if self.newlines_in_partial > 0 || self.record_start < self.pending.len() {
-                    // Check if remaining data is just whitespace
-                    let remaining = &self.pending[self.record_start..];
-                    let has_content = remaining.iter().any(|&b| b != b'\n' && b != b'\r');
-                    if has_content {
-                        return Err(
-                            "Incomplete FASTQ record at end of stream (expected 4 lines per record)"
-                                .to_string(),
-                        );
-                    }
-                }
-                records
-            }
-            SeqFormat::Fasta => {
-                let mut records = self.scan_fasta()?;
-                // Flush the last FASTA record
-                if let Some(header) = self.fasta_header.take() {
-                    let seq = std::mem::take(&mut self.fasta_seq);
-                    records.push(SeqRecord {
-                        header,
-                        seq,
-                        qual: None,
-                    });
-                }
-                records
-            }
-        };
-
-        self.pending.clear();
-        self.record_start = 0;
-        self.newlines_in_partial = 0;
-        Ok(records)
-    }
-
-    /// Scan pending buffer for complete FASTQ records (4 newline-delimited lines each).
-    fn scan_fastq(&mut self) -> Result<Vec<SeqRecord>, String> {
-        let mut records = Vec::new();
-
-        loop {
-            // Find the next newline starting from where we left off scanning
-            let search_start = self.record_start
-                + if self.newlines_in_partial == 0 {
-                    0
-                } else {
-                    // We need to skip past the newlines we've already counted
-                    let mut skip = self.record_start;
-                    let mut found = 0u8;
-                    for &b in &self.pending[self.record_start..] {
-                        skip += 1;
-                        if b == b'\n' {
-                            found += 1;
-                            if found == self.newlines_in_partial {
-                                break;
-                            }
-                        }
-                    }
-                    skip - self.record_start
-                };
-
-            // Count remaining newlines needed to complete a record
-            let needed = 4 - self.newlines_in_partial;
-            let mut pos = search_start;
-            let mut found = 0u8;
-
-            for &b in &self.pending[search_start..] {
-                pos += 1;
-                if b == b'\n' {
-                    found += 1;
-                    if found == needed {
-                        break;
-                    }
-                }
-            }
-
-            if found < needed {
-                // Not enough newlines for a complete record
-                self.newlines_in_partial += found;
-                break;
-            }
-
-            // We have a complete 4-line record from record_start..pos
-            let record_bytes = &self.pending[self.record_start..pos];
-            let record = Self::parse_fastq_record(record_bytes)?;
-            records.push(record);
-
-            // Skip any blank lines between records
-            let mut next_start = pos;
-            while next_start < self.pending.len()
-                && (self.pending[next_start] == b'\n' || self.pending[next_start] == b'\r')
-            {
-                next_start += 1;
-            }
-
-            self.record_start = next_start;
-            self.newlines_in_partial = 0;
-        }
-
-        // Compact: remove consumed data from pending
-        if self.record_start > 0 {
-            self.pending.drain(..self.record_start);
-            self.record_start = 0;
-        }
-
-        Ok(records)
-    }
-
-    /// Parse a single FASTQ record from a byte slice containing exactly 4 lines (with newlines).
-    fn parse_fastq_record(data: &[u8]) -> Result<SeqRecord, String> {
-        let mut lines = [0usize; 5]; // start offsets of each line, plus end
-        let mut li = 0;
-        lines[0] = 0;
-
-        for (i, &b) in data.iter().enumerate() {
-            if b == b'\n' {
-                li += 1;
-                if li <= 4 {
-                    lines[li] = i + 1;
-                }
-            }
-        }
-
-        let line = |n: usize| -> &[u8] {
-            let start = lines[n];
-            let mut end = if n + 1 <= li {
-                lines[n + 1] - 1
-            } else {
-                data.len()
-            };
-            // Strip \r
-            if end > start && data[end - 1] == b'\r' {
-                end -= 1;
-            }
-            &data[start..end]
-        };
-
-        let header_line = line(0);
-        let seq_line = line(1);
-        let sep_line = line(2);
-        let qual_line = line(3);
-
-        if header_line.first() != Some(&b'@') {
-            return Err("Invalid FASTQ record: header must start with '@'".to_string());
-        }
-        if sep_line.first() != Some(&b'+') {
-            return Err("Invalid FASTQ record: third line must start with '+'".to_string());
-        }
-        if qual_line.len() != seq_line.len() {
-            return Err("Invalid FASTQ record: sequence and quality lengths differ".to_string());
-        }
-
-        Ok(SeqRecord {
-            header: header_line[1..].to_vec(),
-            seq: seq_line.to_vec(),
-            qual: Some(qual_line.to_vec()),
-        })
-    }
-
-    /// Scan pending buffer for complete FASTA records (delimited by \n>).
-    fn scan_fasta(&mut self) -> Result<Vec<SeqRecord>, String> {
-        let mut records = Vec::new();
-
-        loop {
-            // Look for \n> which marks the start of a new record
-            let search_from = if self.record_start == 0
-                && self.fasta_header.is_none()
-                && !self.pending.is_empty()
-            {
-                // First record: find the first > (should be at the start, possibly after whitespace)
-                match self.pending.iter().position(|&b| b == b'>') {
-                    Some(pos) => pos,
-                    None => break,
-                }
-            } else if self.fasta_header.is_some() {
-                // We have an active record; look for \n> to end it
-                let start = self.record_start;
-                let found = {
-                    let mut pos = start;
-                    loop {
-                        match memchr::memchr(b'>', &self.pending[pos..]) {
-                            Some(rel) => {
-                                let abs = pos + rel;
-                                // Valid record boundary if > is preceded by \n (or is at
-                                // record_start after all preceding data was accumulated)
-                                if abs > 0 && self.pending[abs - 1] == b'\n' {
-                                    break Some(abs);
-                                } else if abs == start && (self.fasta_seq.len() > 0 || abs == 0) {
-                                    // > is right at record_start — previous data was already
-                                    // accumulated (the \n was consumed/drained in a prior chunk)
-                                    break Some(abs);
-                                } else {
-                                    // This > is inside sequence data; skip it
-                                    pos = abs + 1;
-                                }
-                            }
-                            None => break None,
-                        }
-                    }
-                };
-                match found {
-                    Some(pos) => pos,
-                    None => {
-                        // No \n> found. Accumulate all complete lines into fasta_seq.
-                        self.accumulate_fasta_seq();
-                        break;
-                    }
-                }
-            } else {
-                break;
-            };
-
-            if self.fasta_header.is_some() {
-                // Flush sequence data up to this boundary
-                let end = if search_from > self.record_start {
-                    search_from - 1 // exclude the \n before >
-                } else {
-                    self.record_start // nothing between record_start and >
-                };
-                for i in self.record_start..end {
-                    let b = self.pending[i];
-                    if b != b'\n' && b != b'\r' {
-                        self.fasta_seq.push(b);
-                    }
-                }
-                let header = self.fasta_header.take().unwrap();
-                let seq = std::mem::take(&mut self.fasta_seq);
-                records.push(SeqRecord {
-                    header,
-                    seq,
-                    qual: None,
-                });
-            }
-
-            // Parse the new header line starting at search_from
-            let header_start = search_from + 1; // skip '>'
-            match memchr::memchr(b'\n', &self.pending[header_start..]) {
-                Some(rel) => {
-                    let header_end = header_start + rel;
-                    let mut header = self.pending[header_start..header_end].to_vec();
-                    if header.last() == Some(&b'\r') {
-                        header.pop();
-                    }
-                    self.fasta_header = Some(header);
-                    self.record_start = header_end + 1;
-                    self.fasta_seq.clear();
-                }
-                None => {
-                    // Header line is incomplete; wait for more data
-                    // Put record_start at the '>' so we re-process it next time
-                    self.record_start = search_from;
-                    break;
-                }
-            }
-        }
-
-        // Compact: remove consumed data from pending
-        if self.record_start > 0 {
-            self.pending.drain(..self.record_start);
-            self.record_start = 0;
-        }
-
-        Ok(records)
-    }
-
-    /// Accumulate all complete lines from pending[record_start..] into fasta_seq,
-    /// advancing record_start past consumed data.
-    fn accumulate_fasta_seq(&mut self) {
-        // Find the last newline — only accumulate complete lines
-        let start = self.record_start;
-        let last_nl = self.pending[start..].iter().rposition(|&b| b == b'\n');
-        if let Some(last_nl) = last_nl {
-            let end = start + last_nl;
-            for i in start..end {
-                let b = self.pending[i];
-                if b != b'\n' && b != b'\r' {
-                    self.fasta_seq.push(b);
-                }
-            }
-            self.record_start = end + 1;
-        }
-    }
+fn file_error(name: &str, error: impl std::fmt::Display) -> JsValue {
+    JsValue::from_str(&format!("{name}: {error}"))
 }
 
 fn fmt_commas(n: usize) -> String {
@@ -656,31 +333,23 @@ fn set_field(obj: &Object, key: &str, value: u64) -> Result<(), JsValue> {
     Ok(())
 }
 
-fn count_hits_into(
-    minimizers: &MinimizerVec,
-    set: &MinimizerSet,
-    seen: &mut MinimizerSet,
-) -> usize {
+fn clear_minimizer_set(set: &mut MinimizerSet) {
+    match set {
+        MinimizerSet::U64(set) => set.clear(),
+        MinimizerSet::U128(set) => set.clear(),
+    }
+}
+
+/// Adds to `seen` the `minimizers` that are in the index `set`.
+fn insert_hits(minimizers: &MinimizerVec, set: &MinimizerSet, seen: &mut MinimizerSet) {
     match (minimizers, set, seen) {
         (MinimizerVec::U64(vec), MinimizerSet::U64(s), MinimizerSet::U64(seen)) => {
-            seen.clear();
-            for &m in vec {
-                if s.contains(&m) {
-                    seen.insert(m);
-                }
-            }
-            seen.len()
+            seen.extend(vec.iter().filter(|m| s.contains(m)));
         }
         (MinimizerVec::U128(vec), MinimizerSet::U128(s), MinimizerSet::U128(seen)) => {
-            seen.clear();
-            for &m in vec {
-                if s.contains(&m) {
-                    seen.insert(m);
-                }
-            }
-            seen.len()
+            seen.extend(vec.iter().filter(|m| s.contains(m)));
         }
-        _ => 0,
+        _ => {}
     }
 }
 

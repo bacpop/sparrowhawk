@@ -57,7 +57,7 @@
                   <Info class="w-3.5 h-3.5 text-gray-400 cursor-help" />
                 </TooltipTrigger>
                 <TooltipContent>
-                  <p class="max-w-xs">Odd k values in ascending order, separated by commas. Leave empty for the default ladder: 21, 31, 41, 55, 71 and up to the read length.</p>
+                  <p class="max-w-xs">Odd k values in ascending order, separated by commas. Leave empty for the default ladder: 21, 31, 41, 55, 71, then steps of 20 up to 10 bases under the longest read (at most 255).</p>
                 </TooltipContent>
               </Tooltip>
               k values
@@ -134,7 +134,7 @@
                   <Info class="w-3.5 h-3.5 text-gray-400 cursor-help" />
                 </TooltipTrigger>
                 <TooltipContent>
-                  <p class="max-w-xs">Only k-mers appearing more than this value will be used.</p>
+                  <p class="max-w-xs">Only k-mers appearing at least this many times are used.</p>
                 </TooltipContent>
               </Tooltip>
               Min counts for k-mer filtering
@@ -456,7 +456,7 @@ export default defineComponent({
       return this.store.getters.isPreprocessing || this.store.getters.isAssembling;
     },
     infimumMinCount() {
-      return this.do_bloom ? 3 : 0
+      return this.do_bloom ? 2 : 0
     },
     assemblySummaryLine(): string {
       const asm = this.allResults.elapsedMs;

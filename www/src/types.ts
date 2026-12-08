@@ -152,6 +152,7 @@ export interface DepletionResult {
     removedReads: number;
     outputGzip: Uint8Array;
     outputGzip2: Uint8Array | null;  // null if single-end
+    fastq: boolean;  // the input's format, which the output keeps
     elapsedMs?: number;
     wasmMemoryBytes?: number;
 }

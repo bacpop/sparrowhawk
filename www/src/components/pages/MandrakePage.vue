@@ -77,7 +77,7 @@
                 Sketch distance
               </label>
               <select id="mandrake-sketch-distance" v-model="sketchDistance" class="w-full border border-gray-300 rounded-md text-sm p-2 mt-1" :disabled="isRunning">
-                <option value="core" :disabled="sketchKmers.length < 2">Core distance (requires at least two k-mers)</option>
+                <option value="core" :disabled="sketchKmers.length < 2">Core distance (requires at least two k-mer lengths)</option>
                 <option value="jaccard">Jaccard distance</option>
               </select>
             </div>
@@ -107,7 +107,7 @@
                   <Info class="w-3.5 h-3.5 text-gray-400 cursor-help" />
                 </TooltipTrigger>
                 <TooltipContent>
-                  <p class="max-w-xs">Choose k-nearest-neighbour or strict normalized distance threshold sparsification.</p>
+                  <p class="max-w-xs">Choose k-nearest-neighbour or strict normalized distance threshold sparsification. Sketch databases use k-nearest neighbours only.</p>
                 </TooltipContent>
               </Tooltip>
               Sparsification
@@ -125,7 +125,7 @@
                   <Info class="w-3.5 h-3.5 text-gray-400 cursor-help" />
                 </TooltipTrigger>
                 <TooltipContent>
-                  <p class="max-w-xs">{{ mode === 'knn' ? 'Number of neighbours retained per sample.' : 'Strict normalized distance threshold in the range (0, 1].' }}</p>
+                  <p class="max-w-xs">{{ mode === 'knn' ? 'Number of neighbours retained per sample; 0 keeps every pair.' : 'Strict normalized distance threshold in the range (0, 1].' }}</p>
                 </TooltipContent>
               </Tooltip>
               {{ mode === "knn" ? "Neighbours per sample" : "Distance threshold" }}
@@ -707,6 +707,11 @@ function settings(): MandrakeSettings {
 
 async function runEmbedding(): Promise<void> {
   if (!canRun.value || !source.value) return;
+  const perplexityValue = Number(perplexity.value);
+  if (!(perplexityValue >= 5 && perplexityValue <= 100)) {
+    errorMessage.value = "Perplexity must be between 5 and 100.";
+    return;
+  }
   isRunning.value = true;
   errorMessage.value = "";
   labelError.value = "";

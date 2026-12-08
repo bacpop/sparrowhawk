@@ -27,7 +27,7 @@
             </p>
             <p>
               At the end you can
-              download the mapping alignment as a FASTA file and also see it with an adapted <a href="https://github.com/lucanest/mseaboard" target="_blank" class="text-blue-600 hover:underline">MSEABOARD viewer</a> below. You can check the
+              download the mapping alignment (alignment.aln, in FASTA format) and the variants of every mapped sample as a VCF file (mapping.vcf), and also see the alignment with an adapted <a href="https://github.com/lucanest/mseaboard" target="_blank" class="text-blue-600 hover:underline">MSEABOARD viewer</a> below. You can check the
               documentation for more information on what the different parameters do.
             </p>
 
@@ -48,7 +48,7 @@
                 <div>
                     <p class="text-sm font-medium">Files to map (<i>Mycobacterium tuberculosis</i> reads):</p>
                   <p class="text-sm">
-                    <a href="https://www.ebi.ac.uk/ena/browser/view/ERR8158023" target="_blank" class="text-blue-600 hover:underline">Record: ERR8158023</a>
+                    <a href="https://www.ebi.ac.uk/ena/browser/view/SRR30941327" target="_blank" class="text-blue-600 hover:underline">Record: SRR30941327</a>
                   </p>
                   <ul class="list-disc list-inside">
                     <li>
@@ -71,7 +71,11 @@
               </div>
               <div>
                 <dt class="font-medium text-gray-900">Minimum read quality</dt>
-                <dd class="ml-4">The quality of the input fastq files, it is an integer from zero to 33. By default, 20.</dd>
+                <dd class="ml-4">Bases of FASTQ reads with a quality score at or below this value are filtered out. An integer from 0 to 33; by default, 20.</dd>
+              </div>
+              <div>
+                <dt class="font-medium text-gray-900">Min counts for k-mer filtering (reads only)</dt>
+                <dd class="ml-4">With reads, only split k-mers seen at least this many times are kept; 0 or 1 keeps them all. An integer from 0 to 30: 5 when reads are uploaded, and 0 when only FASTA files are, unless you change it.</dd>
               </div>
               <div>
                 <dt class="font-medium text-gray-900">Proportion of reads</dt>

@@ -155,7 +155,7 @@ export const formatBytes = (bytes: number): string =>
         ? (bytes / (1024 * 1024 * 1024)).toFixed(2) + " GB"
         : Math.round(bytes / (1024 * 1024)) + " MB";
 
-export const fastaExtensionsList = ["fa", "fna", "fasta"];
+export const fastaExtensionsList = ["fa", "fna", "fasta", "fas"];
 export const fastqExtensionsList = ["fq", "fnq", "fastq"];
 
 export const fastaExtensionsWithDotAndCompressList = fastaExtensionsList.map(x => "." + x).concat(fastaExtensionsList.map(x => "." + x + ".gz"));
@@ -167,14 +167,15 @@ export const fastxExtensionsWithDotAndCompressList = fastaExtensionsWithDotAndCo
 export const proteinFastaExtensionsList = ["faa", "fa", "fasta", "fas", "pep"];
 export const proteinFastaExtensionsWithDotAndCompressList = proteinFastaExtensionsList.map(x => "." + x).concat(proteinFastaExtensionsList.map(x => "." + x + ".gz"));
 export const proteinFastaExtensionsReg = "\\.(?:" + proteinFastaExtensionsList.join("|") + ")(?:\\.gz)?";
-export const regExpForAnyProteinFasta = new RegExp(proteinFastaExtensionsReg + "$");
+export const regExpForAnyProteinFasta = new RegExp(proteinFastaExtensionsReg + "$", "i");
 
 export const fastaExtensionsReg = "\\.(?:" + fastaExtensionsList.join("|") + ")(?:\\.gz)?";
 export const fastqExtensionsReg = "\\.(?:" + fastqExtensionsList.join("|") + ")(?:\\.gz)?";
 export const fastxExtensionsReg = "\\.(?:" + fastaExtensionsList.concat(fastqExtensionsList).join("|") + ")(?:\\.gz)?";
 
-export const regExpForAnyFastx = new RegExp(fastxExtensionsReg + "$");
-export const regExpForAnyFasta = new RegExp(fastaExtensionsReg + "$");
+// Extensions are matched in any letter case, as the drop zones and the Rust readers do.
+export const regExpForAnyFastx = new RegExp(fastxExtensionsReg + "$", "i");
+export const regExpForAnyFasta = new RegExp(fastaExtensionsReg + "$", "i");
 // A FASTQ file name's stem, before its extension and optional `.gz`; the extension's case is ignored.
 const regExpFastqStem = new RegExp("^(.*)" + fastqExtensionsReg + "$", "i");
 

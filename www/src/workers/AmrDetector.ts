@@ -1,4 +1,4 @@
-import { gunzipSync } from "fflate";
+import { gunzipIfGzipped } from "@/workers/gzip";
 import { AMR_INDEX_FILE_NAME, createAmrDetector } from "@/workers/amrIndex";
 
 import type { AmrDetector } from "@/pkg_amr";
@@ -56,7 +56,7 @@ export class AmrDetectorWorker {
         try {
             await this.ensureDetector();
             const raw = new Uint8Array(await file.arrayBuffer());
-            const fastaBytes = file.name.endsWith(".gz") ? gunzipSync(raw) : raw;
+            const fastaBytes = gunzipIfGzipped(raw);
             const t0 = performance.now();
             const json = this.detector!.detect_direct(
                 sampleName,

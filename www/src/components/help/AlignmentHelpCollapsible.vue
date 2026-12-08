@@ -22,8 +22,11 @@
           <TabsContent value="overview" class="space-y-4">
             <p>
               Here you can align three or more sequences (reads or assemblies) between themselves. After "uploading" (loading
-              into memory) them, and after they are processed, you will see a quick phylogenetic tree built from their
-              differences using <a href="https://github.com/theosanderson/taxonium" target="_blank" class="text-blue-600 hover:underline">Taxonium</a>. This tab uses <a href="https://github.com/bacpop/ska.rust" target="_blank" class="text-blue-600 hover:underline">ska.rust</a> under the hood.
+              into memory) them, and after they are processed, you will see a quick neighbour-joining tree, built from their
+              SNP distances and drawn with <a href="https://github.com/theosanderson/taxonium" target="_blank" class="text-blue-600 hover:underline">Taxonium</a>. This tab uses <a href="https://github.com/bacpop/ska.rust" target="_blank" class="text-blue-600 hover:underline">ska.rust</a> under the hood.
+            </p>
+            <p>
+              At the end you can download the alignment (alignment.aln.gz), the tree (alignmenttree.tree, in Newick format), and the pairwise SNP distances (distances.csv.gz). You can keep adding files to the same dataset, up to 2048 samples, until you first download the alignment.
             </p>
             <p>
               Take into account that the underlying software, ska.rust, is designed to work with small taxonomic
@@ -54,7 +57,11 @@
               </div>
               <div>
                 <dt class="font-medium text-gray-900">Minimum read quality</dt>
-                <dd class="ml-4">The quality of the input fastq files, it is an integer from zero to 33. By default, 20.</dd>
+                <dd class="ml-4">Bases of FASTQ reads with a quality score at or below this value are filtered out. An integer from 0 to 33; by default, 20.</dd>
+              </div>
+              <div>
+                <dt class="font-medium text-gray-900">Min counts for k-mer filtering (reads only)</dt>
+                <dd class="ml-4">With reads, only split k-mers seen at least this many times are kept; 0 or 1 keeps them all. An integer from 0 to 30: 5 when reads are uploaded, and 0 when only FASTA files are, unless you change it.</dd>
               </div>
               <div>
                 <dt class="font-medium text-gray-900">Proportion of reads</dt>
@@ -67,6 +74,14 @@
               <div>
                 <dt class="font-medium text-gray-900">Use canonical k-mers</dt>
                 <dd class="ml-4">It allows to identify identically one k-mer and its reverse-complement. On by default; recommended when uploading reads.</dd>
+              </div>
+              <div>
+                <dt class="font-medium text-gray-900">Split-k-mer extraction workers</dt>
+                <dd class="ml-4">How many samples have their split k-mers extracted at once, each in its own worker; one more worker computes distances and builds the alignment and tree. More workers use more memory. By default two (one on machines with two or fewer cores).</dd>
+              </div>
+              <div>
+                <dt class="font-medium text-gray-900">Transmission clustering / SNP threshold</dt>
+                <dd class="ml-4">Off by default. Links two samples when their SNP distance is at or below the threshold (from 1 to 1000; by default 20), and groups linked samples into clusters (single linkage). An optional metadata CSV (ID, date, location) adds timelines and, with location matching enabled, splits clusters by location.</dd>
               </div>
             </dl>
           </TabsContent>

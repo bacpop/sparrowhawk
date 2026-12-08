@@ -1,4 +1,4 @@
-import { gunzipSync } from "fflate";
+import { gunzipIfGzipped } from "@/workers/gzip";
 import type { EsmEmbedder } from "@/pkg_esm";
 import { ESM_WEIGHTS_FILE_NAME, loadEsmEncoder, loadEsmWeights } from "@/workers/esmWeights";
 
@@ -128,7 +128,7 @@ export class Embedder {
 
             // read fasta
             const raw = new Uint8Array(await file.arrayBuffer());
-            const fastaBytes = file.name.endsWith(".gz") ? gunzipSync(raw) : raw;
+            const fastaBytes = gunzipIfGzipped(raw);
 
             const t0 = performance.now();
             const batch = await this.embedder!.embed_fasta(fastaBytes);
