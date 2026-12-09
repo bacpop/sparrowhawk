@@ -48,17 +48,10 @@ fn hts_bin_bot(b: u32) -> u64 {
     (offset as u64) << ((N_LVLS - level) * 3)
 }
 
-/// Compute loff for a bin: lidx[hts_bin_bot(bin)], falling back to the last
-/// non-zero lidx entry (mirrors htslib update_loff).
+/// Compute loff for a bin: lidx[hts_bin_bot(bin)], or 0 (no lower bound) when the
+/// bin starts beyond the linear index (htslib update_loff).
 fn compute_loff(bin: u32, lidx: &[u64]) -> u64 {
-    let offset0 = lidx.iter().rev().find(|&&v| v != 0).copied().unwrap_or(0);
-    let bot = hts_bin_bot(bin) as usize;
-    let val = if bot < lidx.len() { lidx[bot] } else { 0 };
-    if val != 0 {
-        val
-    } else {
-        offset0
-    }
+    lidx.get(hts_bin_bot(bin) as usize).copied().unwrap_or(0)
 }
 
 // -----------------------------------------------------------------
@@ -269,15 +262,13 @@ pub fn csi_index_gff<R: Read, W: Write>(bgzf_input: R, csi_output: W) -> io::Res
         seqs[tid].update_lidx(beg, end, voff_start);
     }
 
-    // Fill trailing zeros in lidx.
-    let eof_voff = reader.virtual_offset();
+    // Windows with no feature take the next window's offset, the first feature after
+    // them (htslib update_loff). A window's offset must never lie past a feature that
+    // overlaps it: readers skip every chunk that ends before a bin's loff.
     for seq in &mut seqs {
-        let mut seen_nonzero = false;
-        for slot in seq.lidx.iter_mut() {
-            if *slot != 0 {
-                seen_nonzero = true;
-            } else if seen_nonzero {
-                *slot = eof_voff;
+        for l in (0..seq.lidx.len().saturating_sub(1)).rev() {
+            if seq.lidx[l] == 0 {
+                seq.lidx[l] = seq.lidx[l + 1];
             }
         }
     }
@@ -351,7 +342,12 @@ pub fn csi_index_gff<R: Read, W: Write>(bgzf_input: R, csi_output: W) -> io::Res
         w.write_all(&(bin_ids.len() as i32).to_le_bytes())?;
         for bin in &bin_ids {
             let chunks = &seq.bins[bin];
-            let loff = compute_loff(*bin, &seq.lidx);
+            // The pseudo-bin holds statistics, not a range: htslib writes 0
+            let loff = if *bin == META_BIN {
+                0
+            } else {
+                compute_loff(*bin, &seq.lidx)
+            };
             w.write_all(&bin.to_le_bytes())?;
             w.write_all(&loff.to_le_bytes())?;
             w.write_all(&(chunks.len() as i32).to_le_bytes())?;
@@ -391,4 +387,139 @@ fn parse_u64(bytes: &[u8]) -> io::Result<u64> {
             format!("cannot parse integer: {}", s),
         )
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::htslib::test_util::{block_offsets, gunzip};
+
+    struct Bin {
+        loff: u64,
+        chunks: Vec<(u64, u64)>,
+    }
+
+    /// Parse a CSI as specified (all little-endian, inside BGZF).
+    fn parse_csi(bgzf: &[u8]) -> (Vec<String>, Vec<HashMap<u32, Bin>>) {
+        let data = gunzip(bgzf);
+        let mut at = 0;
+        let mut take = |n: usize| {
+            at += n;
+            &data[at - n..at]
+        };
+        let u32_ = |b: &[u8]| u32::from_le_bytes(b.try_into().unwrap());
+        let u64_ = |b: &[u8]| u64::from_le_bytes(b.try_into().unwrap());
+        assert_eq!(take(4), b"CSI\x01");
+        assert_eq!((u32_(take(4)), u32_(take(4))), (14, 8)); // min_shift, depth
+        let l_aux = u32_(take(4)) as usize;
+        let aux = take(l_aux).to_vec();
+        // tabix's GFF preset: generic format, columns 1 (sequence), 4 (start), 5 (end), '#'
+        let fields: Vec<u32> = aux[..24].chunks(4).map(u32_).collect();
+        assert_eq!(fields, [0, 1, 4, 5, b'#' as u32, 0]);
+        let names = aux[28..]
+            .split(|&b| b == 0)
+            .filter(|n| !n.is_empty())
+            .map(|n| String::from_utf8(n.to_vec()).unwrap())
+            .collect();
+        let n_ref = u32_(take(4));
+        let refs = (0..n_ref)
+            .map(|_| {
+                let n_bin = u32_(take(4));
+                (0..n_bin)
+                    .map(|_| {
+                        let bin = u32_(take(4));
+                        let loff = u64_(take(8));
+                        let n_chunk = u32_(take(4));
+                        let chunks = (0..n_chunk)
+                            .map(|_| (u64_(take(8)), u64_(take(8))))
+                            .collect();
+                        (bin, Bin { loff, chunks })
+                    })
+                    .collect()
+            })
+            .collect();
+        (names, refs)
+    }
+
+    /// The CSI specification's reg2bins: every bin that can hold a feature overlapping [beg, end).
+    fn spec_reg2bins(beg: u64, end: u64) -> Vec<u32> {
+        let (mut bins, mut t, mut s) = (Vec::new(), 0u64, 14 + 8 * 3);
+        for l in 0..=8u32 {
+            bins.extend((t + (beg >> s)..=t + ((end - 1) >> s)).map(|b| b as u32));
+            t += 1 << (3 * l);
+            s -= 3;
+        }
+        bins
+    }
+
+    /// htslib's minimum offset for a query starting at `beg`: the loff of the bin covering `beg`,
+    /// or of the nearest earlier sibling or ancestor present (hts_itr_query). Chunks ending at or
+    /// before it are skipped. Bin arithmetic from the specification, not from the code under
+    /// test: the leaves (level 8) start at (8^8 - 1) / 7, and a bin's parent is (bin - 1) / 8.
+    fn min_offset(bins: &HashMap<u32, Bin>, beg: u64) -> u64 {
+        let parent = |bin: u32| (bin - 1) >> 3;
+        let mut bin = ((1u32 << 24) - 1) / 7 + (beg >> 14) as u32;
+        while bin > 0 && !bins.contains_key(&bin) {
+            let first_sibling = (parent(bin) << 3) + 1;
+            bin = if bin > first_sibling {
+                bin - 1
+            } else {
+                parent(bin)
+            };
+        }
+        bins.get(&bin).map_or(0, |b| b.loff)
+    }
+
+    /// What the genome viewer does with the index: for every feature, a region query over its
+    /// coordinates must return a chunk containing the feature's line.
+    #[test]
+    fn a_region_query_finds_every_feature() {
+        // Dense genes, a 100 kb gene-free stretch, long genes that land in parent bins, and a
+        // second contig whose first 50 kb have no genes. Over 200 kB, so several BGZF blocks.
+        let mut features: Vec<(&str, u64, u64)> = Vec::new();
+        for start in (1..300_000)
+            .step_by(200)
+            .chain((400_001..600_000).step_by(200))
+        {
+            features.push(("contigA", start, start + 149));
+        }
+        features.push(("contigA", 600_001, 640_000));
+        for start in (50_001..200_000).step_by(200) {
+            features.push(("contigB", start, start + 149));
+        }
+        let mut gff = b"##gff-version 3\n".to_vec();
+        let mut line_offsets = Vec::new();
+        for (i, (contig, start, end)) in features.iter().enumerate() {
+            line_offsets.push(gff.len());
+            gff.extend(
+                format!("{contig}\tOrphos\tCDS\t{start}\t{end}\t1.0\t+\t0\tID={i};\n").as_bytes(),
+            );
+        }
+        let bgzf = crate::htslib::bgzf_compress(&gff);
+        let blocks = block_offsets(&bgzf);
+        let (names, refs) = parse_csi(&crate::htslib::csi_index_gff(&bgzf));
+        assert_eq!(names, ["contigA", "contigB"]);
+
+        for ((contig, start, end), &offset) in features.iter().zip(&line_offsets) {
+            let bins = &refs[names.iter().position(|n| n == contig).unwrap()];
+            let voffset = ((blocks[offset / 65_280] as u64) << 16) | (offset % 65_280) as u64;
+            let (beg, end) = (start - 1, *end);
+            let min_off = min_offset(bins, beg);
+            // htslib drops chunks ending before this bound, and JBrowse's reader
+            // (@gmod/tabix) also starts reading the first chunk at it
+            assert!(
+                min_off <= voffset,
+                "{contig}:{start}-{end}: loff lies past the feature's line"
+            );
+            let found = spec_reg2bins(beg, end)
+                .iter()
+                .filter_map(|bin| bins.get(bin))
+                .flat_map(|bin| &bin.chunks)
+                .any(|&(cbeg, cend)| cend > min_off && cbeg <= voffset && voffset < cend);
+            assert!(
+                found,
+                "{contig}:{start}-{end} is not found by a region query"
+            );
+        }
+    }
 }

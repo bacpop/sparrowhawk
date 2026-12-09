@@ -68,3 +68,40 @@ where
         _ => FastqReader::new(ReaderEnum::Plain(new_reader)),
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::open_fasta;
+    use seq_io::fasta::Record;
+    use std::io::{Cursor, Write};
+
+    fn records(bytes: &[u8]) -> Vec<(String, Vec<u8>)> {
+        let mut cursor = Cursor::new(bytes.to_vec());
+        let mut reader = open_fasta(&mut cursor);
+        let mut out = Vec::new();
+        while let Some(record) = reader.next() {
+            let record = record.unwrap();
+            out.push((
+                record.id().unwrap().to_string(),
+                record.full_seq().into_owned(),
+            ));
+        }
+        out
+    }
+
+    /// Users drop plain, gzipped, or bgzipped FASTA; the first two bytes pick the reader, and
+    /// they must not be lost from the stream.
+    #[test]
+    fn plain_gzip_and_bgzf_fasta_read_the_same() {
+        let plain = b">a desc\nACGT\nAC\n>b\nGGG\n";
+        let mut gz = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::default());
+        gz.write_all(plain).unwrap();
+        let expected = vec![
+            ("a".to_string(), b"ACGTAC".to_vec()),
+            ("b".to_string(), b"GGG".to_vec()),
+        ];
+        assert_eq!(records(plain), expected);
+        assert_eq!(records(&gz.finish().unwrap()), expected);
+        assert_eq!(records(&crate::htslib::bgzf_compress(plain)), expected);
+    }
+}

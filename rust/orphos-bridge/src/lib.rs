@@ -582,4 +582,153 @@ mod tests {
             "a%3Bb%3Dc%26d%2Ce%25f%23q%3F%09g"
         );
     }
+
+    use crate::htslib::test_util::gunzip;
+    use std::collections::HashSet;
+
+    fn orphos(metag: bool, fasta: Vec<u8>) -> OrphosData {
+        OrphosData {
+            metag,
+            format: OutputFormat::Gff,
+            closed_ends: false,
+            mask_n_runs: false,
+            force_non_sd: false,
+            translation_table: 0,
+            results: None,
+            gene_count: None,
+            sequence_count: None,
+            raw_fasta_bytes: fasta,
+            cds_fasta: Vec::new(),
+            fasta_bgz: Vec::new(),
+            fasta_fai: Vec::new(),
+            fasta_gzi: Vec::new(),
+            gff_bgz: Vec::new(),
+            gff_csi: Vec::new(),
+        }
+    }
+
+    /// The Gene calling tab's example genome, also used by tests/wasm/genecalling.mjs: a
+    /// chromosome and two plasmids.
+    fn klebsiella() -> Vec<u8> {
+        let path = concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../tests/wasm/data/GCA_004138665.1.fasta.gz"
+        );
+        gunzip(&std::fs::read(path).unwrap())
+    }
+
+    fn cds_lines(gff: &str) -> Vec<Vec<&str>> {
+        gff.lines()
+            .map(|l| l.split('\t').collect::<Vec<_>>())
+            .filter(|c| c.len() == 9 && c[2] == "CDS")
+            .collect()
+    }
+
+    /// The worker's calls at the tab's defaults, natively. Every complete gene's CDS must start
+    /// with the start codon orphos reported and end with a stop codon, which checks the
+    /// coordinates and the reverse complement of minus-strand genes. The gene count (that of
+    /// the wasm golden, tests/wasm/golden/genecalling-wasm32.json) only guards against those
+    /// checks passing on a near-empty result.
+    #[test]
+    fn calls_genes_like_the_wasm_build() {
+        let mut data = orphos(false, klebsiella());
+        data.index_fasta();
+        data.call_genes();
+
+        let result = json::parse(&data.get_results("gff".into())).unwrap();
+        let gff = result["output_file"].as_str().unwrap().to_string();
+        let cds = cds_lines(&gff);
+        assert_eq!(cds.len(), 5185);
+        assert_eq!(
+            result["gene_count"].as_usize(),
+            Some(cds.len()),
+            "the count the tab shows"
+        );
+        let ids: HashSet<String> = cds.iter().map(|c| gff_id(c[8]).unwrap()).collect();
+        assert_eq!(
+            ids.len(),
+            cds.len(),
+            "gene IDs must be unique across contigs"
+        );
+
+        // The AMR table takes each hit's coordinates from this map, not from the GFF
+        let metadata = json::parse(&data.get_gene_metadata_json()).unwrap();
+        for c in &cds {
+            let gene = &metadata[gff_id(c[8]).unwrap().as_str()];
+            assert_eq!(gene["start"].as_usize(), c[3].parse().ok(), "{}", c[8]);
+            assert_eq!(gene["end"].as_usize(), c[4].parse().ok(), "{}", c[8]);
+            assert_eq!(gene["strand"].as_str(), Some(c[6]), "{}", c[8]);
+        }
+
+        let starts: HashMap<String, Option<String>> = cds
+            .iter()
+            .map(|c| {
+                let attr = |key: &str| c[8].split(';').find_map(|f| f.strip_prefix(key));
+                let complete = attr("partial=") == Some("00");
+                (
+                    gff_id(c[8]).unwrap(),
+                    complete.then(|| attr("start_type=").unwrap().to_string()),
+                )
+            })
+            .collect();
+        let cds_fasta = data.get_cds_fasta();
+        let mut checked = 0;
+        for record in cds_fasta.split('>').skip(1) {
+            let (id, body) = record.split_once('\n').unwrap();
+            assert!(body.lines().all(|l| l.len() <= 80));
+            let seq: String = body.lines().collect();
+            if let Some(start) = &starts[id] {
+                assert_eq!(seq.len() % 3, 0, "{id}");
+                assert_eq!(&seq[..3], start, "{id}: start codon");
+                assert!(
+                    ["TAA", "TAG", "TGA"].contains(&&seq[seq.len() - 3..]),
+                    "{id}: stop codon"
+                );
+                checked += 1;
+            }
+        }
+        assert_eq!(cds_fasta.matches('>').count(), cds.len());
+        assert!(checked > 5000, "only {checked} complete genes checked");
+
+        // The viewer reads the indexed GFF; it must be the GFF the user downloads
+        assert_eq!(gunzip(&data.take_gff_bgz()), gff.as_bytes());
+
+        // An AMR hit on one gene changes that gene's line and nothing else in the file
+        let first = gff_id(cds[0][8]).unwrap();
+        let amr = format!(
+            r#"{{"hits":[{{"query_id":"{first}","call_type":"gene","gene_symbol":"blaX","unit_label":"blaX"}}]}}"#
+        );
+        let annotated = json::parse(&data.get_annotated_results("gff".into(), amr)).unwrap();
+        let annotated = annotated["output_file"].as_str().unwrap();
+        let changed: Vec<(&str, &str)> = gff
+            .lines()
+            .zip(annotated.lines())
+            .filter(|(a, b)| a != b)
+            .collect();
+        assert_eq!(gff.lines().count(), annotated.lines().count());
+        assert_eq!(changed.len(), 1);
+        assert!(changed[0].0.contains(&format!("ID={first};")));
+        assert!(changed[0].1.contains("amr_gene_symbol=blaX"));
+    }
+
+    /// Metagenomic mode skips contigs under 96 nt, but gene IDs still number records by their
+    /// position in the input.
+    #[test]
+    fn metagenomic_mode_skips_short_contigs_and_keeps_input_numbering() {
+        let fasta = klebsiella();
+        let plasmids_start = fasta.iter().skip(1).position(|&b| b == b'>').unwrap() + 1;
+        let mut input =
+            b">short\nACGTACGTACGTACGTACGTACGTACGTACGTACGTACGTACGTACGTACGTACGTACGT\n".to_vec();
+        input.extend_from_slice(&fasta[plasmids_start..]); // records 2 and 3: the two plasmids
+        let mut data = orphos(true, input);
+        data.call_genes();
+        let result = json::parse(&data.get_results("gff".into())).unwrap();
+        assert_eq!(result["sequence_count"].as_usize(), Some(2));
+        let gff = result["output_file"].as_str().unwrap().to_string();
+        let prefixes: HashSet<String> = cds_lines(&gff)
+            .iter()
+            .map(|c| gff_id(c[8]).unwrap().split('_').next().unwrap().to_string())
+            .collect();
+        assert_eq!(prefixes, HashSet::from(["2".to_string(), "3".to_string()]));
+    }
 }

@@ -136,3 +136,59 @@ fn strip_newline(buf: &[u8]) -> &[u8] {
     }
     &buf[..end]
 }
+
+#[cfg(test)]
+mod tests {
+    use crate::htslib::faidx_index_fasta as index;
+    use crate::htslib::test_util::{dna, fasta, gunzip};
+
+    /// The .fai `samtools faidx` (1.19.2) writes for this file: name (up to the first space or
+    /// tab), length, offset of the first base, bases per line, bytes per line.
+    #[test]
+    fn fai_matches_samtools() {
+        let (a, b, c) = (dna(150, 3), dna(61, 4), dna(25, 5));
+        let mut file = fasta(&[("seq1 first record", &a), ("seq2", &b)], 60);
+        file.extend(fasta(&[("seq3\tdesc", &c)], 70));
+        let result = index(&crate::htslib::bgzf_compress(&file));
+        assert_eq!(
+            String::from_utf8(result.fai).unwrap(),
+            "seq1\t150\t19\t60\t61\nseq2\t61\t178\t60\t61\nseq3\t25\t252\t25\t26\n"
+        );
+    }
+
+    /// Over several blocks: each .fai offset must point at the record's first bases in the
+    /// uncompressed file, and each GZI entry (compressed offset, uncompressed offset) must be a
+    /// block start from which decompression yields exactly the rest of the file.
+    #[test]
+    fn offsets_and_gzi_point_into_the_right_places() {
+        let (big, small) = (dna(250_000, 6), dna(100, 7));
+        let file = fasta(&[("big", &big), ("small desc", &small)], 80);
+        let bgzf = crate::htslib::bgzf_compress(&file);
+        let result = index(&bgzf);
+
+        let fai = String::from_utf8(result.fai).unwrap();
+        for (line, seq) in fai.lines().zip([&big, &small]) {
+            let cols: Vec<usize> = line
+                .split('\t')
+                .skip(1)
+                .map(|c| c.parse().unwrap())
+                .collect();
+            let (length, offset, bases) = (cols[0], cols[1], cols[2]);
+            assert_eq!(length, seq.len());
+            assert_eq!(&file[offset..offset + bases], &seq[..bases]);
+        }
+
+        let gzi = result.gzi;
+        let n = u64::from_le_bytes(gzi[..8].try_into().unwrap()) as usize;
+        assert_eq!(
+            n,
+            file.len() / 65_280,
+            "one entry per block after the first"
+        );
+        for entry in gzi[8..].chunks(16) {
+            let caddr = u64::from_le_bytes(entry[..8].try_into().unwrap()) as usize;
+            let uaddr = u64::from_le_bytes(entry[8..].try_into().unwrap()) as usize;
+            assert_eq!(gunzip(&bgzf[caddr..]), file[uaddr..]);
+        }
+    }
+}

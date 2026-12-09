@@ -104,7 +104,7 @@ jobs:
       - name: orphos-bridge coverage
         run: cargo llvm-cov --manifest-path rust/orphos-bridge/Cargo.toml --all-targets --ignore-run-fail --lcov --output-path orphos-bridge.lcov.info
       - name: esm-bridge coverage (CPU tests)
-        run: cargo llvm-cov --manifest-path rust/esm-bridge/Cargo.toml --all-targets --ignore-run-fail --lcov --output-path esm-bridge.lcov.info
+        run: cargo llvm-cov --manifest-path rust/esm-bridge/Cargo.toml --all-targets --ignore-run-fail --ignore-filename-regex 'esm-bridge/src/bin/' --lcov --output-path esm-bridge.lcov.info
       - name: Coverage report
         uses: k1LoW/octocov-action@v1
 

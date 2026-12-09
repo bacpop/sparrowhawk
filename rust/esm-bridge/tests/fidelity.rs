@@ -351,3 +351,36 @@ fn truncation_is_flagged_and_bounded() {
     assert_eq!(meta.lengths, vec![16]);
     assert_eq!(meta.truncated, vec![true]);
 }
+
+/// What `scripts/stage_weights.sh` ships (it runs `halve_weights`): F16 storage must be
+/// detected on loading and give exactly the F32 embeddings, since ESM-2's weights are exact
+/// F16 values.
+#[test]
+fn half_precision_weights_give_identical_embeddings() {
+    use burn::tensor::Bytes;
+    use burn_store::{BurnpackStore, HalfPrecisionAdapter, ModuleSnapshot};
+    use esm_bridge::{model::Model, Cpu, CpuDevice};
+
+    let Some(full) = embedder() else { return };
+    let raw = std::fs::read(WEIGHTS).unwrap();
+    let device = CpuDevice::default();
+    let model = Model::<Cpu>::from_bytes(Bytes::from_bytes_vec(raw.clone()), &device);
+    let mut store = BurnpackStore::from_bytes(None).with_to_adapter(HalfPrecisionAdapter::new());
+    model.save_into(&mut store).expect("save as F16");
+    let halved = store.get_bytes().expect("bytes").to_vec();
+    assert!(
+        halved.len() < raw.len() * 6 / 10,
+        "{} -> {} bytes",
+        raw.len(),
+        halved.len()
+    );
+
+    let half = Embedder::new_cpu(halved);
+    let mut records = fasta::parse(&std::fs::read(FASTA).unwrap()).unwrap();
+    records.truncate(4);
+    let (a, _) =
+        pollster::block_on(full.embed_records(&records, 1022, BatchPolicy::Fixed(4), |_, _| {}));
+    let (b, _) =
+        pollster::block_on(half.embed_records(&records, 1022, BatchPolicy::Fixed(4), |_, _| {}));
+    assert_eq!(a, b);
+}

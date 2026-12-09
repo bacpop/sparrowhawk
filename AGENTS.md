@@ -419,7 +419,7 @@ variants do not collide; `experiments.asyncWebAssembly` is on.
 
 | Workflow | Runs on | Does |
 |---|---|---|
-| `ci.yaml` | pull requests, pushes to `main` | `fmt` and `lint rust` (`clippy -D warnings`) on the in-tree bridges; `build deacon (wasm32)` (`cargo check`; deacon-bridge has no tests, and the other bridges are compiled by the test jobs); `tests rust`, one job per bridge (orphos- and esm-bridge); `coverage rust` (both bridges under `cargo llvm-cov`, reported by octocov against `.octocov.yml`; it fails on the threshold, not on failing tests); `lint web` (ESLint); `build docs` (`mdbook build`); and `tests wasm`, one job per module running `scripts/test_wasm.py --only <module>` |
+| `ci.yaml` | pull requests, pushes to `main` | `fmt` and `lint rust` (`clippy -D warnings`) on the in-tree bridges; `build deacon (wasm32)` (`cargo check`; deacon-bridge has no tests, and the other bridges are compiled by the test jobs); `tests rust`, one job per bridge (orphos- and esm-bridge); `coverage rust` (both bridges under `cargo llvm-cov`, except esm-bridge's `src/bin/` developer tools, reported by octocov against `.octocov.yml`; it fails on the threshold, not on failing tests); `lint web` (ESLint); `build docs` (`mdbook build`); and `tests wasm`, one job per module running `scripts/test_wasm.py --only <module>` |
 | `cf_deploy.yaml` | every push, on any branch | builds the wasm64 packages and the site, and deploys to Cloudflare Pages (`sparrowhawk`) |
 | `docs_deploy.yaml` | pushes to `main` | builds the mdBook and deploys it as `sparrowhawk-docs` |
 | `electron_release.yaml` | a published release, or by hand | builds the renderer once (with wasm64), packages an AppImage, a Windows installer and an Apple-silicon `.dmg`, and attaches them to the release |

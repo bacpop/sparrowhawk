@@ -351,3 +351,83 @@ pub fn bgzf_compress<R: Read, W: Write>(mut input: R, output: W) -> io::Result<(
     writer.finish()?;
     Ok(())
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::htslib::test_util::{block_offsets, dna, gunzip};
+
+    /// samtools, JBrowse and a browser's DecompressionStream all read this as plain gzip; the
+    /// BGZF framing (BC extra field, 65,280-byte blocks, EOF block) is what makes it seekable.
+    #[test]
+    fn writes_standard_gzip_in_bgzf_blocks() {
+        let data = dna(3 * BGZF_BLOCK_SIZE + 1000, 1);
+        let bgzf = crate::htslib::bgzf_compress(&data);
+        assert_eq!(gunzip(&bgzf), data);
+        assert!(bgzf.ends_with(&EOF_BLOCK));
+
+        let offsets = block_offsets(&bgzf);
+        for &at in &offsets {
+            assert_eq!(&bgzf[at..at + 4], &[0x1f, 0x8b, 0x08, 0x04]);
+            assert_eq!(&bgzf[at + 12..at + 16], b"BC\x02\x00");
+        }
+        // ISIZE, the last 4 bytes of each block: three full blocks, the rest, then EOF
+        let ends = offsets[1..].iter().copied().chain([bgzf.len()]);
+        let isizes: Vec<u32> = ends
+            .map(|end| u32::from_le_bytes(bgzf[end - 4..end].try_into().unwrap()))
+            .collect();
+        assert_eq!(isizes, [65_280, 65_280, 65_280, 1000, 0]);
+
+        assert_eq!(crate::htslib::bgzf_compress(b""), EOF_BLOCK);
+    }
+
+    /// The indexers read lines through this and record each line's virtual offset,
+    /// (block's compressed start << 16) | offset in the block, which JBrowse seeks to.
+    #[test]
+    fn reads_lines_and_virtual_offsets_across_blocks() {
+        // 61-byte lines straddle block boundaries; 64-byte lines end exactly on them
+        for width in [60, 63] {
+            let mut text = Vec::new();
+            for line in dna(3 * BGZF_BLOCK_SIZE, 2).chunks(width) {
+                text.extend_from_slice(line);
+                text.push(b'\n');
+            }
+            let bgzf = crate::htslib::bgzf_compress(&text);
+            let offsets = block_offsets(&bgzf);
+
+            let mut reader = BgzfReader::new(&bgzf[..]);
+            let mut offset = 0usize;
+            for expected in text.split_inclusive(|&b| b == b'\n') {
+                assert_eq!(reader.uncompressed_offset(), offset as u64);
+                let mut line = Vec::new();
+                let (n, voffset) = reader.read_line(&mut line).unwrap();
+                assert_eq!((n, line.as_slice()), (expected.len(), expected));
+                let block = offset / BGZF_BLOCK_SIZE;
+                let expected_voffset =
+                    ((offsets[block] as u64) << 16) | (offset % BGZF_BLOCK_SIZE) as u64;
+                assert_eq!(voffset, expected_voffset, "width {width}, offset {offset}");
+                offset += n;
+            }
+            assert_eq!(reader.read_line(&mut Vec::new()).unwrap().0, 0);
+        }
+    }
+
+    /// A damaged file must be an error, never a silently wrong index.
+    #[test]
+    fn rejects_damaged_input() {
+        let bgzf = crate::htslib::bgzf_compress(b">seq\nACGT\n");
+        let read = |bytes: &[u8]| {
+            let mut out = Vec::new();
+            BgzfReader::new(bytes).read_to_end(&mut out).map(|_| out)
+        };
+        assert_eq!(read(&bgzf).unwrap(), b">seq\nACGT\n");
+        assert!(read(&bgzf[..20]).is_err(), "truncated block");
+
+        let mut bad_crc = bgzf.clone();
+        let crc_at = block_offsets(&bgzf)[1] - 8;
+        bad_crc[crc_at] ^= 1;
+        assert!(read(&bad_crc).is_err(), "corrupted CRC32");
+
+        assert!(read(b"plain text, not BGZF at all").is_err(), "not gzip");
+    }
+}
