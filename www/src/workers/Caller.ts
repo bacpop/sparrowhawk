@@ -10,16 +10,14 @@ interface CallResult {
 }
 
 type OrphosModule = typeof import("@/pkg_orphos-bridge");
-type AmrModule = typeof import("@/pkg_amr");
 
 export class Caller {
     worker: Worker;
     wasm: OrphosModule | null;
     OrphosData: OrphosData | null;
     wasmPromise: Promise<OrphosModule>;
-    amrWasm: AmrModule | null;
-    amrWasmPromise: Promise<AmrModule>;
     amrDetector: AmrDetector | null;
+    private amrDetectorPromise: Promise<AmrDetector> | null = null;
     wasmMemory: WebAssembly.Memory | null = null;
     amrWasmMemory: WebAssembly.Memory | null = null;
 
@@ -28,8 +26,6 @@ export class Caller {
         this.OrphosData = null;
         this.amrDetector = null;
         this.wasm = null;
-        this.amrWasm = null;
-        this.amrDetector = null;
         this.wasmPromise = new Promise((resolve) => {
             import("@/pkg_orphos-bridge")
                 .then((w) => {
@@ -37,18 +33,7 @@ export class Caller {
                     resolve(w);
                 });
         });
-        this.amrWasmPromise = new Promise((resolve) => {
-            import("@/pkg_amr")
-                .then((w) => {
-                    this.amrWasm = w;
-                    if (this.amrWasm.init_panic_hook) {
-                        this.amrWasm.init_panic_hook();
-                    }
-                    resolve(w);
-                });
-        });
         import("@/pkg_orphos-bridge/index_bg.wasm").then((m) => { this.wasmMemory = m.memory; });
-        import("@/pkg_amr/index_bg.wasm").then((m) => { this.amrWasmMemory = m.memory; });
     }
 
     waitForWasm(): Promise<OrphosModule> {
@@ -64,13 +49,20 @@ export class Caller {
         this.worker.postMessage({ geneCallingStep: s, fileName });
     }
 
-    waitForAmrWasm(): Promise<AmrModule> {
-        return this.amrWasm ? Promise.resolve(this.amrWasm) : this.amrWasmPromise;
+    /** The AMR module and its index load on the first file with called genes, once per worker. */
+    ensureAmrDetector(): Promise<AmrDetector> {
+        if (this.amrDetector !== null) return Promise.resolve(this.amrDetector);
+        if (this.amrDetectorPromise === null) {
+            this.amrDetectorPromise = this.loadAmrDetector()
+                .finally(() => { this.amrDetectorPromise = null; });
+        }
+        return this.amrDetectorPromise;
     }
 
-    async ensureAmrDetector(): Promise<AmrDetector> {
-        if (this.amrDetector !== null) return this.amrDetector;
-        const wasm = await this.waitForAmrWasm();
+    private async loadAmrDetector(): Promise<AmrDetector> {
+        const [wasm, bg] = await Promise.all([import("@/pkg_amr"), import("@/pkg_amr/index_bg.wasm")]);
+        wasm.init_panic_hook?.();
+        this.amrWasmMemory = bg.memory;
         this.amrDetector = await createAmrDetector(wasm);
         return this.amrDetector;
     }
@@ -81,26 +73,28 @@ export class Caller {
 
         try {
             this.step('creating_interface', fileName);
-            this.OrphosData = wasm.OrphosData.new(metag, "gff", closed_ends, mask, non_sd, tt);
+            // Local: another file on this worker may start while this one awaits the AMR index.
+            const orphos = wasm.OrphosData.new(metag, "gff", closed_ends, mask, non_sd, tt);
+            this.OrphosData = orphos;
 
             this.step('reading_fasta', fileName);
-            this.OrphosData!.read_fasta(input_file);
+            orphos.read_fasta(input_file);
 
             this.step('compressing_indexing', fileName);
-            this.OrphosData!.index_fasta();
+            orphos.index_fasta();
 
             this.step('calling_genes', fileName);
-            this.OrphosData!.call_genes();
+            orphos.call_genes();
             this.step('genes_called', fileName);
 
-            const geneMetadata = JSON.parse(this.OrphosData!.get_gene_metadata_json()) as GeneMetadataMap;
+            const geneMetadata = JSON.parse(orphos.get_gene_metadata_json()) as GeneMetadataMap;
             let amrResult: AmrDetectionResult | null = null;
             let amrTsv = "";
             let amrError: string | null = null;
             let results: CallResult;
             try {
                 this.step('detecting_amr', fileName);
-                const cdsFasta = this.OrphosData!.get_cds_fasta();
+                const cdsFasta = orphos.get_cds_fasta();
                 if (cdsFasta.trim().length > 0) {
                     const detector = await this.ensureAmrDetector();
                     const cdsBytes = new TextEncoder().encode(cdsFasta);
@@ -113,23 +107,23 @@ export class Caller {
                     amrResult = JSON.parse(amrJson) as AmrDetectionResult;
                     amrTsv = buildGeneCallingAmrTsv(amrResult, geneMetadata);
                     this.step('writing_annotated_gff', fileName);
-                    results = JSON.parse(this.OrphosData!.get_annotated_results("gff", amrJson));
+                    results = JSON.parse(orphos.get_annotated_results("gff", amrJson));
                 } else {
                     this.step('writing_gff', fileName);
-                    results = JSON.parse(this.OrphosData!.get_results("gff"));
+                    results = JSON.parse(orphos.get_results("gff"));
                 }
             } catch (error) {
                 amrError = error instanceof Error ? error.message : String(error);
                 this.step('writing_gff', fileName);
-                results = JSON.parse(this.OrphosData!.get_results("gff"));
+                results = JSON.parse(orphos.get_results("gff"));
             }
             this.step('done', fileName);
 
-            const fastaBgz = this.OrphosData!.take_fasta_bgz();
-            const fastaFai = this.OrphosData!.take_fasta_fai();
-            const fastaGzi = this.OrphosData!.take_fasta_gzi();
-            const gffBgz   = this.OrphosData!.take_gff_bgz();
-            const gffCsi   = this.OrphosData!.take_gff_csi();
+            const fastaBgz = orphos.take_fasta_bgz();
+            const fastaFai = orphos.take_fasta_fai();
+            const fastaGzi = orphos.take_fasta_gzi();
+            const gffBgz   = orphos.take_gff_bgz();
+            const gffCsi   = orphos.take_gff_csi();
 
             this.worker.postMessage({
                 fileName,
@@ -157,6 +151,6 @@ export class Caller {
 
     resetAll(): void {
         this.OrphosData = null;
-        this.amrDetector = null;
+        // The AMR detector stays: it holds no per-run state, and reloading means 26 MB again.
     }
 }

@@ -1005,16 +1005,16 @@ map of the repository.
       worker's field in `WorkerState`. In `RootState` (`store/state.ts`),
       `allResults_<tool>`, **and** its initial value in `emptyState()` in
       `www/src/utils.ts`. Mutations for the worker (`SET_WORKER(S)_<TOOL>`), the
-      results and their reset; the run action and, for a pool, an
-      `init<Tool>Workers` action modelled on `initSketchlibWorkers`; getters if
-      the page needs derived values.
+      results and their reset; the run action, and the action that starts the
+      worker (`spawn<Tool>Worker`, or for a pool `init<Tool>Workers`, modelled
+      on `initSketchlibWorkers`); getters if the page needs derived values.
 - [ ] **Page** in `www/src/components/pages/<Tool>Page.vue` (Part III, *The
       page*), and a help collapsible in `www/src/components/help/`.
 - [ ] **Navigation in `www/src/App.vue`.** Import and register the page and its
       `lucide` icon, add a `v-else-if` branch for it, and add an entry to
       `tabs` (`id`, `sidebar_label`, `label`, `icon`); the `id` is also the URL
-      hash. Start its worker or default pool in `mounted()` if it must be ready
-      when the tab opens.
+      hash. Start the worker from the page, not from `App.vue`: in the page's
+      `onMounted`, call the start action if the store has no worker yet.
 - [ ] **Saving** goes through `www/src/platform/files.ts` (`saveTextFile`,
       `saveBinaryFile`, `openBinaryFileSink`), never a raw download link, so the
       desktop program gets native save dialogs.
