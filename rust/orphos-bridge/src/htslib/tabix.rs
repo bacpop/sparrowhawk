@@ -131,9 +131,9 @@ impl SeqIdx {
         if win_end >= self.lidx.len() {
             self.lidx.resize(win_end + 1, 0);
         }
-        for i in win_beg..=win_end {
-            if self.lidx[i] == 0 {
-                self.lidx[i] = voff;
+        for slot in &mut self.lidx[win_beg..=win_end] {
+            if *slot == 0 {
+                *slot = voff;
             }
         }
     }

@@ -46,12 +46,15 @@ fn rewrite_i64_casts(generated: &std::path::Path) {
     // Fail the build rather than ship something no browser can run.
     let remaining = patched.matches("DType::I64").count();
     assert_eq!(
-        remaining, 0,
+        remaining,
+        0,
         "generated model still contains {remaining} I64 dtype(s) after rewriting {found}; \
          WebGPU cannot execute those kernels. Inspect {} and extend rewrite_i64_casts.",
         generated.display()
     );
 
     std::fs::write(generated, patched).expect("writing patched model");
-    println!("cargo:warning=esm-bridge: rewrote {found} I64 casts to I32 for WebGPU (WGSL has no i64)");
+    println!(
+        "cargo:warning=esm-bridge: rewrote {found} I64 casts to I32 for WebGPU (WGSL has no i64)"
+    );
 }

@@ -9,15 +9,6 @@ pub struct FaidxResult {
     pub gzi: Vec<u8>,
 }
 
-impl FaidxResult {
-    pub fn take_fai(self) -> Vec<u8> {
-        self.fai
-    }
-    pub fn take_gzi(self) -> Vec<u8> {
-        self.gzi
-    }
-}
-
 /// Compress `data` into a BGZF stream and return the bytes.
 pub fn bgzf_compress(data: &[u8]) -> Vec<u8> {
     let mut out = Vec::new();

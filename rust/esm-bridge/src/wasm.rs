@@ -92,7 +92,11 @@ impl EsmEmbedder {
         init_panic_hook();
 
         if use_gpu {
-            let tasks_max = if tasks_max == 0 { None } else { Some(tasks_max) };
+            let tasks_max = if tasks_max == 0 {
+                None
+            } else {
+                Some(tasks_max)
+            };
             // 2 is the low-power entry; see `listGpuAdapters` in platform/gpu.ts.
             let inner = Embedder::new_gpu(weights, tasks_max, power_pref == 2).await;
             crate::report_event("model weights uploaded, running self-check");
@@ -100,7 +104,9 @@ impl EsmEmbedder {
             // shaders. Verify before the user's first file.
             inner.warmup_checked().await.map_err(js_error)?;
             crate::report_event("self-check passed, GPU is computing correctly");
-            return Ok(EsmEmbedder { inner: with_encoder(inner, encoder)? });
+            return Ok(EsmEmbedder {
+                inner: with_encoder(inner, encoder)?,
+            });
         }
 
         Ok(EsmEmbedder {
@@ -133,6 +139,10 @@ impl EsmEmbedder {
             .await;
         let coords = self.inner.project(&vectors);
         let meta = serde_json::to_string(&meta).map_err(js_error)?;
-        Ok(EmbeddingBatch { meta, vectors, coords })
+        Ok(EmbeddingBatch {
+            meta,
+            vectors,
+            coords,
+        })
     }
 }

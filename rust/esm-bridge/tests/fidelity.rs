@@ -17,7 +17,6 @@ const FASTA_20: &str = "tests/data/proteins20.faa";
 /// Produced by `scripts/reference_official.py` from facebook/esm2_t6_8M_UR50D itself.
 const REFERENCE_OFFICIAL: &str = "tests/data/reference_official.npy";
 
-
 /// This magic reads Numpy .npy files
 fn read_npy_f32(path: &str) -> (Vec<f32>, [usize; 2]) {
     let buf = std::fs::read(path).unwrap_or_else(|e| panic!("{path}: {e}"));
@@ -38,12 +37,13 @@ fn read_npy_f32(path: &str) -> (Vec<f32>, [usize; 2]) {
         .map(|s| s.parse().unwrap())
         .collect();
     let vals: Vec<f32> = buf[10 + header_len..]
-        .chunks_exact(4)
-        .map(|c| f32::from_le_bytes([c[0], c[1], c[2], c[3]]))
+        .as_chunks::<4>()
+        .0
+        .iter()
+        .map(|c| f32::from_le_bytes(*c))
         .collect();
     (vals, [dims[0], dims[1]])
 }
-
 
 fn embedder() -> Option<Embedder> {
     if !Path::new(WEIGHTS).exists() {
@@ -85,7 +85,8 @@ fn worst_abs_and_cos(ours: &[f32], reference: &[f32], ids: &[String]) -> (f64, f
 fn matches_onnxruntime_reference() {
     let Some(e) = embedder() else { return };
     let records = fasta::parse(&std::fs::read(FASTA).unwrap()).unwrap();
-    let (ours, meta) = pollster::block_on(e.embed_records(&records, 1022, BatchPolicy::Fixed(8), |_, _| {}));
+    let (ours, meta) =
+        pollster::block_on(e.embed_records(&records, 1022, BatchPolicy::Fixed(8), |_, _| {}));
 
     let (reference, shape) = read_npy_f32(REFERENCE);
     assert_eq!(shape, [meta.n, HIDDEN], "reference shape mismatch");
@@ -110,7 +111,8 @@ fn matches_official_meta_weights() {
     let records = fasta::parse(&std::fs::read(FASTA_20).unwrap()).unwrap();
     // Auto, not Fixed: fixed groups pad to their longest member, which the clamp then splits
     // back into batches of one. `padding_does_not_change_embeddings` pins batch-invariance.
-    let (ours, meta) = pollster::block_on(e.embed_records(&records, 1022, BatchPolicy::Auto, |_, _| {}));
+    let (ours, meta) =
+        pollster::block_on(e.embed_records(&records, 1022, BatchPolicy::Auto, |_, _| {}));
 
     let (reference, shape) = read_npy_f32(REFERENCE_OFFICIAL);
     assert_eq!(shape, [meta.n, HIDDEN], "reference shape mismatch");
@@ -135,8 +137,10 @@ fn padding_does_not_change_embeddings() {
     // Deliberately length-mixed, so batching forces heavy padding on the short sequences.
     let records = fasta::parse(&std::fs::read(FASTA).unwrap()).unwrap();
 
-    let (batched, meta) = pollster::block_on(e.embed_records(&records, 1022, BatchPolicy::Fixed(8), |_, _| {}));
-    let (single, _) = pollster::block_on(e.embed_records(&records, 1022, BatchPolicy::Fixed(1), |_, _| {}));
+    let (batched, meta) =
+        pollster::block_on(e.embed_records(&records, 1022, BatchPolicy::Fixed(8), |_, _| {}));
+    let (single, _) =
+        pollster::block_on(e.embed_records(&records, 1022, BatchPolicy::Fixed(1), |_, _| {}));
 
     for i in 0..meta.n {
         let d = batched[i * HIDDEN..(i + 1) * HIDDEN]
@@ -157,11 +161,13 @@ fn padding_does_not_change_embeddings() {
 fn row_order_follows_input_order() {
     let Some(e) = embedder() else { return };
     let records = fasta::parse(&std::fs::read(FASTA).unwrap()).unwrap();
-    let (straight, meta) = pollster::block_on(e.embed_records(&records, 1022, BatchPolicy::Fixed(8), |_, _| {}));
+    let (straight, meta) =
+        pollster::block_on(e.embed_records(&records, 1022, BatchPolicy::Fixed(8), |_, _| {}));
 
     // Reverse the file: each row must follow its own record, despite length-sorted batching.
     let reversed: Vec<fasta::Record> = records.iter().rev().cloned().collect();
-    let (rev_out, rev_meta) = pollster::block_on(e.embed_records(&reversed, 1022, BatchPolicy::Fixed(8), |_, _| {}));
+    let (rev_out, rev_meta) =
+        pollster::block_on(e.embed_records(&reversed, 1022, BatchPolicy::Fixed(8), |_, _| {}));
 
     for (i, id) in meta.ids.iter().enumerate() {
         let j = rev_meta.ids.iter().position(|x| x == id).unwrap();
@@ -183,15 +189,19 @@ fn gpu_matches_onnxruntime_reference() {
         eprintln!("skipping: {WEIGHTS} missing (run `cargo build` first)");
         return;
     }
-    let e = pollster::block_on(Embedder::new_gpu(std::fs::read(WEIGHTS).unwrap(), None, false));
+    let e = pollster::block_on(Embedder::new_gpu(
+        std::fs::read(WEIGHTS).unwrap(),
+        None,
+        false,
+    ));
     assert_eq!(e.backend(), "webgpu");
     // The self-check must not produce false positives on a backend that works, otherwise it
     // would silently demote every GPU user to the CPU.
-    pollster::block_on(e.warmup_checked())
-        .expect("self-check must pass on a working GPU");
+    pollster::block_on(e.warmup_checked()).expect("self-check must pass on a working GPU");
 
     let records = fasta::parse(&std::fs::read(FASTA).unwrap()).unwrap();
-    let (ours, meta) = pollster::block_on(e.embed_records(&records, 1022, BatchPolicy::Fixed(8), |_, _| {}));
+    let (ours, meta) =
+        pollster::block_on(e.embed_records(&records, 1022, BatchPolicy::Fixed(8), |_, _| {}));
 
     let (reference, shape) = read_npy_f32(REFERENCE);
     assert_eq!(shape, [meta.n, HIDDEN]);
@@ -201,9 +211,15 @@ fn gpu_matches_onnxruntime_reference() {
     for i in 0..meta.n {
         let a = &ours[i * HIDDEN..(i + 1) * HIDDEN];
         let b = &reference[i * HIDDEN..(i + 1) * HIDDEN];
-        assert!(a.iter().all(|v| v.is_finite()), "row {i} has non-finite values");
+        assert!(
+            a.iter().all(|v| v.is_finite()),
+            "row {i} has non-finite values"
+        );
         worst_abs = worst_abs.max(
-            a.iter().zip(b).map(|(x, y)| (x - y).abs() as f64).fold(0f64, f64::max),
+            a.iter()
+                .zip(b)
+                .map(|(x, y)| (x - y).abs() as f64)
+                .fold(0f64, f64::max),
         );
         let (mut dot, mut na, mut nb) = (0f64, 0f64, 0f64);
         for (x, y) in a.iter().zip(b) {
@@ -215,7 +231,10 @@ fn gpu_matches_onnxruntime_reference() {
     }
     eprintln!("gpu vs reference: max abs diff {worst_abs:.3e}, worst cosine {worst_cos:.8}");
     assert!(worst_abs < 1e-3, "gpu max abs diff {worst_abs:.3e} >= 1e-3");
-    assert!(worst_cos > 0.9999, "gpu worst cosine {worst_cos:.8} <= 0.9999");
+    assert!(
+        worst_cos > 0.9999,
+        "gpu worst cosine {worst_cos:.8} <= 0.9999"
+    );
 }
 
 /// The GPU and CPU backends must agree with each other, not merely each with the reference.
@@ -232,8 +251,10 @@ fn gpu_and_cpu_agree() {
     let cpu = Embedder::new_cpu(weights.clone());
     let gpu = pollster::block_on(Embedder::new_gpu(weights, None, false));
 
-    let (c, meta) = pollster::block_on(cpu.embed_records(&records, 1022, BatchPolicy::Fixed(8), |_, _| {}));
-    let (g, _) = pollster::block_on(gpu.embed_records(&records, 1022, BatchPolicy::Fixed(8), |_, _| {}));
+    let (c, meta) =
+        pollster::block_on(cpu.embed_records(&records, 1022, BatchPolicy::Fixed(8), |_, _| {}));
+    let (g, _) =
+        pollster::block_on(gpu.embed_records(&records, 1022, BatchPolicy::Fixed(8), |_, _| {}));
 
     for i in 0..meta.n {
         let d = c[i * HIDDEN..(i + 1) * HIDDEN]
@@ -254,7 +275,11 @@ fn gpu_handles_max_length_sequences() {
     if !Path::new(WEIGHTS).exists() {
         return;
     }
-    let e = pollster::block_on(Embedder::new_gpu(std::fs::read(WEIGHTS).unwrap(), None, false));
+    let e = pollster::block_on(Embedder::new_gpu(
+        std::fs::read(WEIGHTS).unwrap(),
+        None,
+        false,
+    ));
     let records: Vec<fasta::Record> = (0..4)
         .map(|i| fasta::Record {
             id: format!("long_{i}"),
@@ -263,10 +288,14 @@ fn gpu_handles_max_length_sequences() {
         })
         .collect();
     // Ask for batch 8 deliberately: the clamp must reduce it rather than fail.
-    let (v, meta) = pollster::block_on(e.embed_records(&records, 1022, BatchPolicy::Fixed(8), |_, _| {}));
+    let (v, meta) =
+        pollster::block_on(e.embed_records(&records, 1022, BatchPolicy::Fixed(8), |_, _| {}));
     assert_eq!(meta.lengths, vec![1022; 4]);
     assert!(meta.truncated.iter().all(|&t| !t));
-    assert!(v.iter().all(|x| x.is_finite()), "non-finite values at max length");
+    assert!(
+        v.iter().all(|x| x.is_finite()),
+        "non-finite values at max length"
+    );
 }
 
 /// The self-check must pass on a backend that is known good, otherwise it would fire
@@ -287,12 +316,19 @@ fn warmup_constant_matches_the_model() {
         desc: String::new(),
         seq: b"MK".to_vec(),
     };
-    let (v, _) = pollster::block_on(e.embed_records(&[rec], 1022, BatchPolicy::Fixed(1), |_, _| {}));
+    let (v, _) =
+        pollster::block_on(e.embed_records(&[rec], 1022, BatchPolicy::Fixed(1), |_, _| {}));
     // Same first-8-dims the self-check compares, at a far tighter tolerance than the
     // check itself uses.
     let expected = [
-        0.076_747_07f32, -0.184_892_62, 0.428_570_5, 0.382_838_2,
-        -0.132_557_48, -0.145_408_18, -0.344_398_62, -0.148_791_76,
+        0.076_747_07f32,
+        -0.184_892_62,
+        0.428_570_5,
+        0.382_838_2,
+        -0.132_557_48,
+        -0.145_408_18,
+        -0.344_398_62,
+        -0.148_791_76,
     ];
     for (i, (&got, &want)) in v.iter().zip(expected.iter()).enumerate() {
         assert!(
@@ -310,7 +346,8 @@ fn truncation_is_flagged_and_bounded() {
         desc: String::new(),
         seq: vec![b'A'; 40],
     };
-    let (_, meta) = pollster::block_on(e.embed_records(&[long], 16, BatchPolicy::Fixed(1), |_, _| {}));
+    let (_, meta) =
+        pollster::block_on(e.embed_records(&[long], 16, BatchPolicy::Fixed(1), |_, _| {}));
     assert_eq!(meta.lengths, vec![16]);
     assert_eq!(meta.truncated, vec![true]);
 }

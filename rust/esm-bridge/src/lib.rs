@@ -113,13 +113,15 @@ async fn forward_batch<B: Backend>(
     let (b, l) = (enc.batch, enc.len);
 
     // reshapes are not needed, we could remove them, but they are apparently inoquous as dimensions changes are checked when on-device
-    let ids = Tensor::<B, 1, Int>::from_data(TensorData::new(enc.input_ids.clone(), [b * l]), device)
-        .reshape([b, l]);
-
-    let att =
-        Tensor::<B, 1, Int>::from_data(TensorData::new(enc.attention_mask.clone(), [b * l]), device)
+    let ids =
+        Tensor::<B, 1, Int>::from_data(TensorData::new(enc.input_ids.clone(), [b * l]), device)
             .reshape([b, l]);
 
+    let att = Tensor::<B, 1, Int>::from_data(
+        TensorData::new(enc.attention_mask.clone(), [b * l]),
+        device,
+    )
+    .reshape([b, l]);
 
     // hidden is a tensor with size [batch size, length (padded) of this batch, embedding vector]
     let hidden = model.forward(ids, att);
@@ -191,6 +193,10 @@ fn gpu_budget_elems(device: &GpuDevice) -> usize {
 }
 
 /// `wasm-bindgen` cannot export generics, so the backend is picked here instead.
+#[expect(
+    clippy::large_enum_variant,
+    reason = "one Runner per Embedder, never stored in bulk or moved in a hot path"
+)]
 enum Runner {
     Cpu(Model<Cpu>, CpuDevice),
     Gpu(Model<Gpu>, GpuDevice),
@@ -257,7 +263,10 @@ impl Embedder {
 
     /// Attach the trained UMAP encoder. Required: callers treat failure as fatal.
     pub fn set_encoder(&mut self, encoder: Vec<u8>) -> Result<(), String> {
-        self.projector = Some(projector::UmapMlp::from_bytes(encoder, &CpuDevice::default())?);
+        self.projector = Some(projector::UmapMlp::from_bytes(
+            encoder,
+            &CpuDevice::default(),
+        )?);
         Ok(())
     }
 
@@ -285,10 +294,10 @@ impl Embedder {
     ) -> Self {
         use burn::backend::wgpu::{init_setup_async, RuntimeOptions, WgpuDevice};
         // Only WebGpu exists in the browser; natively let cubecl pick Vulkan/Metal/DX12.
-        #[cfg(target_family = "wasm")]
-        use burn::backend::wgpu::graphics::WebGpu as SelectedApi;
         #[cfg(not(target_family = "wasm"))]
         use burn::backend::wgpu::graphics::AutoGraphicsApi as SelectedApi;
+        #[cfg(target_family = "wasm")]
+        use burn::backend::wgpu::graphics::WebGpu as SelectedApi;
 
         // cubecl maps IntegratedGpu to PowerPreference::LowPower on the web, and to real
         // adapter enumeration natively; anything else asks for high performance.
@@ -355,12 +364,9 @@ impl Embedder {
 
         // Fixed still needs the memory clamp: an oversized buffer panics rather than erroring.
         let groups = match policy {
-            BatchPolicy::Auto => tokenizer::plan_batches_auto(
-                &counts,
-                self.budget_elems,
-                N_HEADS,
-                self.max_batch,
-            ),
+            BatchPolicy::Auto => {
+                tokenizer::plan_batches_auto(&counts, self.budget_elems, N_HEADS, self.max_batch)
+            }
             BatchPolicy::Fixed(size) => tokenizer::plan_batches_fixed(&counts, size.max(1))
                 .into_iter()
                 .flat_map(|group| {
@@ -368,10 +374,7 @@ impl Embedder {
                         tokenizer::padded_len(group.iter().map(|&i| counts[i]).max().unwrap_or(0));
                     let cap =
                         tokenizer::batch_cap(padded, self.budget_elems, N_HEADS, self.max_batch);
-                    group
-                        .chunks(cap)
-                        .map(|c| c.to_vec())
-                        .collect::<Vec<_>>()
+                    group.chunks(cap).map(|c| c.to_vec()).collect::<Vec<_>>()
                 })
                 .collect(),
         };
@@ -435,23 +438,19 @@ impl Embedder {
         progress: impl FnMut(usize, usize),
     ) -> Result<(Vec<f32>, EmbeddingMeta), String> {
         let records = fasta::parse(fasta_bytes)?;
-        Ok(self.embed_records(&records, max_len, policy, progress).await)
+        Ok(self
+            .embed_records(&records, max_len, policy, progress)
+            .await)
     }
 
     /// Raw `last_hidden_state`, row-major `[batch * len, HIDDEN]`, for `debug_hidden.rs`.
-    pub async fn hidden_states(
-        &self,
-        seqs: &[&[u8]],
-        max_len: usize,
-    ) -> (Vec<f32>, usize, usize) {
+    pub async fn hidden_states(&self, seqs: &[&[u8]], max_len: usize) -> (Vec<f32>, usize, usize) {
         let enc = tokenizer::encode_batch(seqs, max_len.clamp(1, MAX_RESIDUES));
         let (b, l) = (enc.batch, enc.len);
         let out = with_runner!(self, |m, d| {
-            let ids = Tensor::<_, 1, Int>::from_data(
-                TensorData::new(enc.input_ids.clone(), [b * l]),
-                d,
-            )
-            .reshape([b, l]);
+            let ids =
+                Tensor::<_, 1, Int>::from_data(TensorData::new(enc.input_ids.clone(), [b * l]), d)
+                    .reshape([b, l]);
             let att = Tensor::<_, 1, Int>::from_data(
                 TensorData::new(enc.attention_mask.clone(), [b * l]),
                 d,

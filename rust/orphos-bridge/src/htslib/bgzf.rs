@@ -41,12 +41,6 @@ impl<W: Write> BgzfWriter<W> {
         }
     }
 
-    /// Virtual offset of the start of the next (unwritten) block.
-    /// Between flushes the intra-block offset is always 0.
-    pub fn virtual_offset(&self) -> u64 {
-        self.block_address << 16
-    }
-
     /// Compress and emit the current buffer as one BGZF block, then clear buf.
     fn flush_block(&mut self) -> io::Result<()> {
         if self.buf.is_empty() {

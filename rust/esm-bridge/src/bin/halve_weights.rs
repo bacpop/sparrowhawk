@@ -4,7 +4,6 @@
 //! This is because the training uses mixed-precision weights, and because of that
 //! this situation can happen, or if not values of 32bits but with lots of zeros
 
-
 #[cfg(not(target_family = "wasm"))]
 mod native {
     use std::path::PathBuf;
@@ -49,30 +48,20 @@ mod native {
             100.0 * halved.len() as f64 / raw.len() as f64,
         );
 
-
         // Now, check
         // Load it back the way the browser will, and require identical output. The same
         // adapter widens F16 -> F32 here; direction is inferred from the stored dtype.
-        let records = esm_bridge::fasta::parse(
-            &std::fs::read(FASTA).map_err(|e| format!("{FASTA}: {e}"))?,
-        )
-        .map_err(|e| e.to_string())?;
+        let records =
+            esm_bridge::fasta::parse(&std::fs::read(FASTA).map_err(|e| format!("{FASTA}: {e}"))?)
+                .map_err(|e| e.to_string())?;
 
         // Both go through the ordinary constructor: it detects F16 storage and widens.
         let before = Embedder::new_cpu(raw);
         let after = Embedder::new_cpu(halved);
-        let (a, meta) = pollster::block_on(before.embed_records(
-            &records,
-            1022,
-            BatchPolicy::Auto,
-            |_, _| {},
-        ));
-        let (b, _) = pollster::block_on(after.embed_records(
-            &records,
-            1022,
-            BatchPolicy::Auto,
-            |_, _| {},
-        ));
+        let (a, meta) =
+            pollster::block_on(before.embed_records(&records, 1022, BatchPolicy::Auto, |_, _| {}));
+        let (b, _) =
+            pollster::block_on(after.embed_records(&records, 1022, BatchPolicy::Auto, |_, _| {}));
 
         let worst = a
             .iter()

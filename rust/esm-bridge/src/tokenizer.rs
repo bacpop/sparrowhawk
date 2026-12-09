@@ -10,8 +10,8 @@ pub const VOCAB_SIZE: usize = 33;
 
 /// Index == token id. Order is prepend_toks + standard_toks + append_toks.
 pub const VOCAB: [&str; VOCAB_SIZE] = [
-    "<cls>", "<pad>", "<eos>", "<unk>", "L", "A", "G", "V", "S", "E", "R", "T", "I", "D", "P",
-    "K", "Q", "N", "F", "Y", "M", "H", "W", "C", "X", "B", "U", "Z", "O", ".", "-", "<null_1>",
+    "<cls>", "<pad>", "<eos>", "<unk>", "L", "A", "G", "V", "S", "E", "R", "T", "I", "D", "P", "K",
+    "Q", "N", "F", "Y", "M", "H", "W", "C", "X", "B", "U", "Z", "O", ".", "-", "<null_1>",
     "<mask>",
 ];
 
@@ -59,7 +59,11 @@ pub static AA_LUT: [u8; 256] = build_lut();
 fn residues(seq: &[u8]) -> impl Iterator<Item = u8> + '_ {
     let last_non_ws = seq.iter().rposition(|c| !c.is_ascii_whitespace());
     let drop_star = matches!(last_non_ws, Some(i) if seq[i] == b'*');
-    let end = if drop_star { last_non_ws.unwrap() } else { seq.len() };
+    let end = if drop_star {
+        last_non_ws.unwrap()
+    } else {
+        seq.len()
+    };
     seq[..end]
         .iter()
         .filter(|c| !c.is_ascii_whitespace())
@@ -316,7 +320,7 @@ mod tests {
         assert_eq!(padded_len(126), 128); // exactly 128 tokens
         assert_eq!(padded_len(127), 256); // 129 tokens -> next quantum
         assert_eq!(padded_len(1022), 1024); // the model maximum lands exactly
-        // Never truncates: the padded length always covers the tokens needed.
+                                            // Never truncates: the padded length always covers the tokens needed.
         for r in [0, 1, 63, 200, 511, 1022] {
             assert!(padded_len(r) >= r + 2, "padded_len({r}) too small");
         }

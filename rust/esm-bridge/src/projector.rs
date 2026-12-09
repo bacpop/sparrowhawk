@@ -32,7 +32,9 @@ impl<B: Backend> UmapMlp<B> {
         layers.push(LinearConfig::new(input, N_DIM).with_bias(true).init(device));
         Self {
             layers,
-            activation: LeakyReluConfig::new().with_negative_slope(NEGATIVE_SLOPE).init(),
+            activation: LeakyReluConfig::new()
+                .with_negative_slope(NEGATIVE_SLOPE)
+                .init(),
         }
     }
 
@@ -61,10 +63,8 @@ impl<B: Backend> UmapMlp<B> {
         if n == 0 {
             return Vec::new();
         }
-        let input = Tensor::<B, 2>::from_data(
-            TensorData::new(vectors.to_vec(), [n, HIDDEN]),
-            device,
-        );
+        let input =
+            Tensor::<B, 2>::from_data(TensorData::new(vectors.to_vec(), [n, HIDDEN]), device);
         self.forward(input)
             .into_data()
             .to_vec()
