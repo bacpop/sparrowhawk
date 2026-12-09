@@ -11,7 +11,7 @@
 [submodule "rust/sketchlib.rust"]
 	path = rust/sketchlib.rust
 	url  = https://github.com/bacpop/sketchlib.rust.git
-	branch = sparrowhawk-dev
+	branch = main
 
 [submodule "rust/sparrowhawk-amr"]
 	path = rust/sparrowhawk-amr

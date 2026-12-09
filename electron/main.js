@@ -4,7 +4,7 @@ const fsStreams = require("fs");
 const {randomUUID} = require("crypto");
 const path = require("path");
 
-const TAXONOMIC_INDEX_ASSET = "inverted_k_17_ss_50.ski";
+const TAXONOMIC_INDEX_ASSET = "inverted_k_17_ss_50_20261208.ski";
 const APP_SCHEME = "app";
 const RENDERER_ROOT = path.join(__dirname, "renderer");
 const activeAlignmentSaves = new Map();

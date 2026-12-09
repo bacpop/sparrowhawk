@@ -50,7 +50,7 @@ export class Sketcher {
             if (this.SketchlibData === null) {
                 let invertedindex: Blob;
                 try {
-                    invertedindex = await loadAssetBlob("inverted_k_17_ss_50.ski");
+                    invertedindex = await loadAssetBlob("inverted_k_17_ss_50_20261208.ski");
                 } catch (error) {
                     console.error("Failed to load sketchlib asset", error);
                     this.worker.postMessage({error: true, sampleName, message: "asset"});

@@ -190,7 +190,7 @@ export async function loadAssetBlob(name: string): Promise<Blob> {
     if (
         typeof window !== "undefined" &&
         typeof window.electronAPI?.readTaxonomicIndex === "function" &&
-        name === "inverted_k_17_ss_50.ski"
+        name === "inverted_k_17_ss_50_20261208.ski"
     ) {
         const data = await window.electronAPI.readTaxonomicIndex();
         return new Blob([data]);

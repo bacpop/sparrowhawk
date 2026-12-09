@@ -130,7 +130,7 @@
           Error during processing — most likely a memory issue. Try with fewer or smaller files.
         </template>
         <template v-else-if="sketchlibError === 'asset'">
-          Failed to load the bundled taxonomic reference asset. Restart the Electron app, and check that the packaged build includes `inverted_k_17_ss_50.ski`.
+          Failed to load the bundled taxonomic reference asset. Restart the Electron app, and check that the packaged build includes `inverted_k_17_ss_50_20261208.ski`.
         </template>
         <template v-else>
           {{ sketchlibError }}
@@ -301,9 +301,10 @@ export default defineComponent({
       };
     }
 
+    // Entries are separated by "+"
     function formatGtdbComposition(composition: string): string {
       const entries = composition
-        .split(";")
+        .split("+")
         .map(parseCompositionEntry);
 
       if (!entries.length || entries.some(entry => entry === null)) {

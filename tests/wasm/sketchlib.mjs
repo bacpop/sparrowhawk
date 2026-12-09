@@ -20,7 +20,7 @@ function identify(data, sample) {
 for (const directory of values.package) {
     const { api, root, target } = await loadPackage(directory);
     // Sketcher.ts builds one SketchlibData per worker and queries it for every sample.
-    const data = api.SketchlibData.new(fileFrom(join(REPO, "www", "public", "inverted_k_17_ss_50.ski")));
+    const data = api.SketchlibData.new(fileFrom(join(REPO, "www", "public", "inverted_k_17_ss_50_20261208.ski")));
     const observed = ["R6.fa.gz", "TIGR4.fa.gz"].map((name) => identify(data, fileFrom(join(tests, name))));
     const klebsiella = identify(data, fileFrom(join(DATA, "GCA_004138665.1.fasta.gz")));
     assert.match(klebsiella.top, /Klebsiella/, "the K. pneumoniae example's top hit");
