@@ -509,7 +509,7 @@
 </template>
 
 <script lang="ts">
-import { defineComponent, ref, Ref, computed } from "vue";
+import { defineComponent, ref, Ref, computed, onMounted } from "vue";
 import { useDropzone } from "vue3-dropzone";
 import { useActions, useState } from "vuex-composition-helpers";
 import { useStore } from "vuex";
@@ -611,8 +611,13 @@ export default defineComponent({
       processQueryMap,
       processQueryAlign,
       processCluster,
-      resetAllResults_ska
-    } = useActions(["processRef", "processQueryMap", "processQueryAlign", "processCluster", "resetAllResults_ska"]);
+      resetAllResults_ska,
+      spawnSkaWorker
+    } = useActions(["processRef", "processQueryMap", "processQueryAlign", "processCluster", "resetAllResults_ska", "spawnSkaWorker"]);
+
+    onMounted(() => {
+      if (!store.state.workerState.worker_ska) spawnSkaWorker();
+    });
     const { allResults_ska } = useState(["allResults_ska"]) as any;
 
     const refProcessed = computed(() => store.getters.refProcessed);

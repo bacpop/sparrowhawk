@@ -293,7 +293,7 @@
 
 
 <script lang="ts">
-import {defineComponent, ref, Ref} from "vue";
+import {defineComponent, onMounted, ref, Ref} from "vue";
 import {useDropzone} from "vue3-dropzone";
 import {useActions, useState} from "vuex-composition-helpers";
 import {useStore} from "vuex";
@@ -348,8 +348,14 @@ export default defineComponent({
       processReads,
       doTheAssembly,
       resetAllResults,
-      removeErrors
-    } = useActions(["processReads", "doTheAssembly", "resetAllResults", "removeErrors"]);
+      removeErrors,
+      spawnAssemblerWorker
+    } = useActions(["processReads", "doTheAssembly", "resetAllResults", "removeErrors", "spawnAssemblerWorker"]);
+
+    // Each tab starts its workers on its first visit, so a visitor compiles only the wasm modules they use.
+    onMounted(() => {
+      if (!store.state.workerState.worker) spawnAssemblerWorker();
+    });
     const {allResults} = useState(["allResults"]) as any;
 
     function onDropReads(acceptFiles: File[]): void {

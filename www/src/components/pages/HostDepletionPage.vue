@@ -213,7 +213,7 @@
 </template>
 
 <script lang="ts">
-import { defineComponent, ref, Ref, computed } from "vue";
+import { defineComponent, ref, Ref, computed, onMounted } from "vue";
 import { useStore } from "vuex";
 import { useDropzone } from "vue3-dropzone";
 import { useActions, useState } from "vuex-composition-helpers";
@@ -259,11 +259,16 @@ export default defineComponent({
     const rel_threshold: Ref<number> = ref(0.05);
     const uploadedSampleNames: Ref<string[]> = ref([]);
 
-    const { loadDeaconIndex, filterDeaconReads, resetAllResults_deacon } = useActions([
+    const { loadDeaconIndex, filterDeaconReads, resetAllResults_deacon, spawnDeaconWorker } = useActions([
       "loadDeaconIndex",
       "filterDeaconReads",
       "resetAllResults_deacon",
+      "spawnDeaconWorker",
     ]);
+
+    onMounted(() => {
+      if (!store.state.workerState.worker_deacon) spawnDeaconWorker();
+    });
     const { allResults_deacon } = useState(["allResults_deacon"]) as any;
 
     const deaconResults = computed<Record<string, DepletionResult>>(() => store.getters.deaconResults);

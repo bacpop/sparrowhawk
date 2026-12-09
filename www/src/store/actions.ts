@@ -6,6 +6,8 @@ import WorkerCaller from '@/workers/Caller.worker';
 import WorkerAmrDetector from '@/workers/AmrDetector.worker';
 import WorkerEmbedder from '@/workers/Embedder.worker';
 import WorkerAlignmentExtractor from '@/workers/AlignmentExtractor.worker';
+import WorkerMapper from '@/workers/Mapper.worker';
+import WorkerDepleter from '@/workers/Depleter.worker';
 import { observeWasmRuntime } from '@/wasm/runtime';
 import {
     clampWorkerCount,
@@ -295,6 +297,22 @@ export default {
         const worker = new WorkerAssembler();
         observeWasmRuntime(worker, (notice) => commit("recordWasmRuntimeStatus", notice));
         commit("SET_WORKER", worker);
+    },
+
+    /** Start the ska worker, which Mapping, Alignment and Transmission share. */
+    async spawnSkaWorker(context: ActionContext<RootState, RootState>) {
+        const {commit, state} = context;
+        state.workerState.worker_ska?.terminate();
+        const worker = new WorkerMapper();
+        observeWasmRuntime(worker, (notice) => commit("recordWasmRuntimeStatus", notice));
+        commit("SET_WORKER_SKA", worker);
+    },
+
+    /** Start the Deacon worker; its wasm module is imported only when an index is loaded. */
+    async spawnDeaconWorker(context: ActionContext<RootState, RootState>) {
+        const {commit, state} = context;
+        state.workerState.worker_deacon?.terminate();
+        commit("SET_WORKER_DEACON", new WorkerDepleter());
     },
 
     async resetAllResults(context: ActionContext<RootState, RootState>) {

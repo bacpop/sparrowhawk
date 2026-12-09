@@ -332,7 +332,7 @@
 </template>
 
 <script lang="ts">
-import { defineComponent, ref, Ref, computed, watch, nextTick, onBeforeUnmount } from "vue";
+import { defineComponent, ref, Ref, computed, watch, nextTick, onBeforeUnmount, onMounted } from "vue";
 import { useStore } from "vuex";
 import VueSelect from "vue3-select-component";
 import "vue3-select-component/styles";
@@ -399,7 +399,7 @@ export default defineComponent({
     const min_gene_group_fraction: Ref<number> = ref(0.10);
     const tt: Ref<number> = ref(0);
     const maxWorkers = getMaxWorkerThreads();
-    const numWorkers: Ref<number> = ref(Math.min(4, maxWorkers));
+    const numWorkers: Ref<number> = ref(store.state.workerState.workers_orphos.length || Math.min(4, maxWorkers));
     const uploadedFileNames: Ref<string[]> = ref([]);
 
     const selectedGenome = ref<string | null>(null);
@@ -515,6 +515,10 @@ export default defineComponent({
     });
 
     const { callGenes, resetAllResults_orphos, initCallerWorkers } = useActions(["callGenes", "resetAllResults_orphos", "initCallerWorkers"]);
+
+    onMounted(() => {
+      if (!store.state.workerState.workers_orphos.length) initCallerWorkers(numWorkers.value);
+    });
 
     function onNumWorkersChange(value: number): void {
       initCallerWorkers(value);

@@ -153,7 +153,7 @@
 </template>
 
 <script lang="ts">
-import { defineComponent, ref, Ref } from "vue";
+import { defineComponent, ref, Ref, onMounted } from "vue";
 import { useDropzone } from "vue3-dropzone";
 import { useActions, useState } from "vuex-composition-helpers";
 import { useStore } from "vuex";
@@ -217,10 +217,15 @@ export default defineComponent({
     const metadataFileName: Ref<string | null> = ref(null);
     const enableLocationMatching: Ref<boolean> = ref(false);
 
-    const { processTransmissionStandaloneCluster, resetTransmissionStandaloneResults } = useActions([
+    const { processTransmissionStandaloneCluster, resetTransmissionStandaloneResults, spawnSkaWorker } = useActions([
       "processTransmissionStandaloneCluster",
       "resetTransmissionStandaloneResults",
+      "spawnSkaWorker",
     ]);
+
+    onMounted(() => {
+      if (!store.state.workerState.worker_ska) spawnSkaWorker();
+    });
     const { transmissionStandalone } = useState(["transmissionStandalone"]) as any;
 
     function onDropTransmission(acceptFiles: File[]): void {

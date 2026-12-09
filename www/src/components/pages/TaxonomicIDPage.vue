@@ -201,7 +201,7 @@
 </template>
 
 <script lang="ts">
-import { defineComponent, ref, Ref, computed } from "vue";
+import { defineComponent, ref, Ref, computed, onMounted } from "vue";
 import { useStore } from "vuex";
 import { useDropzone } from "vue3-dropzone";
 import { useActions, useState } from "vuex-composition-helpers";
@@ -252,7 +252,11 @@ export default defineComponent({
     const { allResults_sketchlib } = useState(["allResults_sketchlib"]) as any;
 
     const maxWorkers = getMaxWorkerThreads();
-    const numWorkers: Ref<number> = ref(Math.min(4, maxWorkers));
+    const numWorkers: Ref<number> = ref(store.state.workerState.workers_sketchlib.length || Math.min(4, maxWorkers));
+
+    onMounted(() => {
+      if (!store.state.workerState.workers_sketchlib.length) initSketchlibWorkers(numWorkers.value);
+    });
 
     function onNumWorkersChange(value: number): void {
       initSketchlibWorkers(value);

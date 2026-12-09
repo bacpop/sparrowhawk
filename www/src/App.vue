@@ -104,7 +104,6 @@
 <script lang="ts">
 import {defineComponent} from 'vue';
 import WasmRuntimeWarnings from './components/WasmRuntimeWarnings.vue';
-import { observeWasmRuntime } from '@/wasm/runtime';
 import {useStore} from 'vuex';
 import {Box, ScanFace, TextAlignCenter, TreePine, Dna, Funnel, Pill, ChartNetwork, ChartScatter, ScanBox} from "@lucide/vue";
 
@@ -120,8 +119,6 @@ import MandrakePage from "./components/pages/MandrakePage.vue";
 import ResultsDisplayMapping from './components/ResultsDisplayMapping.vue';
 import ResultsDisplayAlignment from './components/ResultsDisplayAlignment.vue';
 import KmerHistogram from './components/KmerHistogram.vue';
-import WorkerMapper from '@/workers/Mapper.worker';
-import WorkerDepleter from '@/workers/Depleter.worker';
 import "@fontsource/ibm-plex-sans";
 import {
   Sidebar,
@@ -196,7 +193,7 @@ export default defineComponent({
 
   data() {
     return {
-      tabName: 'Assembly' as string,
+      tabName: (window.location.hash.slice(1) || 'Assembly') as string,
       tabs: [
         {id: 'Assembly', sidebar_label: "Assembly", label: 'Assembly', icon: 'Box'},
         {id: 'Mapping', sidebar_label: "Mapping", label: 'Mapping (within species)', icon: 'TextAlignCenter'},
@@ -214,12 +211,10 @@ export default defineComponent({
 
   mounted(): void {
     // Set initial tab from URL hash
-    const hash = window.location.hash.slice(1); // Remove the '#'
     const validTabs = this.tabs.filter(t => !t.comingSoon).map(t => t.id).concat(['faq']);
-    if (hash && validTabs.includes(hash)) {
-      this.tabName = hash;
-    } else {
-      // Set default hash if none or invalid
+    if (!validTabs.includes(this.tabName)) {
+      // Default tab and hash if none or invalid
+      this.tabName = 'Assembly';
       window.location.hash = this.tabName;
     }
 
@@ -231,39 +226,8 @@ export default defineComponent({
       }
     });
 
-    console.log("Loading wasm modules in workers...")
-
-    if (window.Worker) {
-      this.store.dispatch('spawnAssemblerWorker');
-    } else {
-      throw new Error("WebWorkers are not supported by this web browser.");
-    }
-    if (window.Worker) {
-      const worker = new WorkerMapper();
-      observeWasmRuntime(worker, (notice) => this.store.commit('recordWasmRuntimeStatus', notice));
-      this.store.commit('SET_WORKER_SKA', worker);
-    } else {
-      throw new Error("WebWorkers are not supported by this web browser.");
-    }
-    if (window.Worker) {
-      this.store.dispatch('initCallerWorkers', 4);
-    } else {
-      throw new Error("WebWorkers are not supported by this web browser.");
-    }
-    if (window.Worker) {
-      this.store.dispatch('initSketchlibWorkers', 4);
-    } else {
-      throw new Error("WebWorkers are not supported by this web browser.");
-    }
-    if (window.Worker) {
-      const worker = new WorkerDepleter();
-      this.store.commit('SET_WORKER_DEACON', worker);
-    } else {
-      throw new Error("WebWorkers are not supported by this web browser.");
-    }
-    if (window.Worker) {
-      this.store.dispatch('initAmrWorkers', 1);
-    } else {
+    // Each page starts its own workers when it is first opened.
+    if (!window.Worker) {
       throw new Error("WebWorkers are not supported by this web browser.");
     }
   },

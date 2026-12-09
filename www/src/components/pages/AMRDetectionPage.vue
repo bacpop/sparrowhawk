@@ -153,7 +153,7 @@
 </template>
 
 <script lang="ts">
-import { defineComponent, ref, Ref, computed } from "vue";
+import { defineComponent, ref, Ref, computed, onMounted } from "vue";
 import { useStore } from "vuex";
 import { useDropzone } from "vue3-dropzone";
 import { useActions, useState } from "vuex-composition-helpers";
@@ -200,7 +200,11 @@ export default defineComponent({
     const min_gene_group_fraction: Ref<number> = ref(0.10);
     const uploadedFileNames: Ref<string[]> = ref([]);
 
-    const { detectAmrFile, resetAllResults_amr } = useActions(["detectAmrFile", "resetAllResults_amr"]);
+    const { detectAmrFile, resetAllResults_amr, initAmrWorkers } = useActions(["detectAmrFile", "resetAllResults_amr", "initAmrWorkers"]);
+
+    onMounted(() => {
+      if (!store.state.workerState.workers_amr.length) initAmrWorkers(1);
+    });
     const { allResults_amr } = useState(["allResults_amr"]) as any;
 
     function onDropSample(acceptFiles: File[]): void {

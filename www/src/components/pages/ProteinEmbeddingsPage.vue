@@ -305,9 +305,8 @@ export default defineComponent({
     const { embedFile, resetAllResults_esm, initEmbedderWorkers, listGpuAdapters } = useActions(["embedFile", "resetAllResults_esm", "initEmbedderWorkers", "listGpuAdapters"]);
     const { allResults_esm } = useState(["allResults_esm"]) as any;
 
-    // The embedder worker is spawned lazily from this page rather than eagerly in App.vue
-    // (as the other tabs do), because its wasm module is an order of magnitude larger than
-    // the other bridges and would otherwise be loaded for every visitor of every tab.
+    // As on every tab, the embedder worker starts on the page's first visit; its wasm module
+    // is an order of magnitude larger than the others.
     onMounted(async () => {
       gpuSupported.value = isWebGpuAvailable();
       if (!store.state.workerState.workers_esm.length) {
