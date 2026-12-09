@@ -513,6 +513,7 @@ import { defineComponent, ref, Ref, computed, onMounted } from "vue";
 import { useDropzone } from "vue3-dropzone";
 import { useActions, useState } from "vuex-composition-helpers";
 import { useStore } from "vuex";
+import { useUploads } from "@/store/uploads";
 import VueSlider from 'vue-3-slider-component';
 import VueSelect from "vue3-select-component";
 import "vue3-select-component/styles";
@@ -535,12 +536,7 @@ import {
   getMaxAlignmentExtractionWorkers,
 } from "@/utils";
 import { parseTransmissionMetadataCsv } from "@/utils/transmissionMetadata";
-import type { AlignmentLogEntry, AlignmentProgress, AlignmentStage } from "@/types";
-
-interface UploadedFile {
-  name: string;
-  type: 'reference' | 'query';
-}
+import type { AlignmentLogEntry, AlignmentProgress, AlignmentStage, MappingUpload } from "@/types";
 
 export default defineComponent({
   name: "MappingAlignmentPage",
@@ -598,8 +594,8 @@ export default defineComponent({
     const repeat_mask: Ref<boolean> = ref(false);
     const enableClustering: Ref<boolean> = ref(false);
     const snp_threshold: Ref<number> = ref(20);
-    const uploadedFiles: Ref<UploadedFile[]> = ref([]);
-    const uploadedAlignmentFiles: Ref<string[]> = ref([]);
+    const uploadedFiles = useUploads("mapping");
+    const uploadedAlignmentFiles = useUploads("alignment");
     const metadataRows: Ref<{ id: string; date: string; location: string }[]> = ref([]);
     const metadataError: Ref<string | null> = ref(null);
     const metadataFileName: Ref<string | null> = ref(null);
@@ -680,11 +676,7 @@ export default defineComponent({
       const newNames = acceptFiles.map(f => f.name);
       // Append new files to the existing list, avoiding duplicates
       const existingNames = new Set(uploadedAlignmentFiles.value);
-      for (const name of newNames) {
-        if (!existingNames.has(name)) {
-          uploadedAlignmentFiles.value.push(name);
-        }
-      }
+      uploadedAlignmentFiles.value = [...uploadedAlignmentFiles.value, ...newNames.filter((name) => !existingNames.has(name))];
       const outcome = await processQueryAlign({
         acceptFiles: acceptFiles,
         k: k.value,
@@ -922,7 +914,7 @@ export default defineComponent({
       }
       return label;
     },
-    getFileStatus(file: UploadedFile): 'indexing' | 'mapping' | 'done' {
+    getFileStatus(file: MappingUpload): 'indexing' | 'mapping' | 'done' {
       if (file.type === 'reference') {
         if (this.isIndexingRef) return 'indexing';
         if (this.refProcessed) return 'done';

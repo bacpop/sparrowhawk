@@ -27,6 +27,9 @@ export class Depleter {
             this.wasm = wasm;
             import("@/pkg_deacon/index_bg.wasm").then((m) => { this.wasmMemory = m.memory; });
             const buf = await file.arrayBuffer();
+            // Free the old index first: wasm memory never shrinks, and two may not fit in 4 GiB.
+            this.index?.free();
+            this.index = null;
             this.index = new wasm.WasmIndex(new Uint8Array(buf));
             this.worker.postMessage({ indexLoaded: true, fileName: file.name, info: this.index.info() });
         } catch {
@@ -64,10 +67,5 @@ export class Depleter {
         } finally {
             session.free();
         }
-    }
-
-    resetAll(): void {
-        this.index = null;
-        this.wasm = null;
     }
 }

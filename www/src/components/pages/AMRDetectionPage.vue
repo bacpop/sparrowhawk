@@ -155,6 +155,7 @@
 <script lang="ts">
 import { defineComponent, ref, Ref, computed, onMounted } from "vue";
 import { useStore } from "vuex";
+import { useUploads } from "@/store/uploads";
 import { useDropzone } from "vue3-dropzone";
 import { useActions, useState } from "vuex-composition-helpers";
 import VueSlider from 'vue-3-slider-component';
@@ -198,7 +199,7 @@ export default defineComponent({
     const store = useStore();
     const min_gene_fraction: Ref<number> = ref(0.30);
     const min_gene_group_fraction: Ref<number> = ref(0.10);
-    const uploadedFileNames: Ref<string[]> = ref([]);
+    const uploadedFileNames = useUploads("amr");
 
     const { detectAmrFile, resetAllResults_amr, initAmrWorkers } = useActions(["detectAmrFile", "resetAllResults_amr", "initAmrWorkers"]);
 

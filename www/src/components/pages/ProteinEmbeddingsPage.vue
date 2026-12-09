@@ -241,6 +241,7 @@
 <script lang="ts">
 import { defineComponent, ref, Ref, computed, onMounted, watch } from "vue";
 import { useStore } from "vuex";
+import { useUploads } from "@/store/uploads";
 import { useDropzone } from "vue3-dropzone";
 import { useActions, useState } from "vuex-composition-helpers";
 import VueSelect from "vue3-select-component";
@@ -287,7 +288,7 @@ export default defineComponent({
   },
   setup() {
     const store = useStore();
-    const uploadedFileNames: Ref<string[]> = ref([]);
+    const uploadedFileNames = useUploads("embeddings");
 
     // snake_case for the values handed to the worker; camelCase for UI-only state.
     const use_gpu: Ref<boolean> = ref(false);

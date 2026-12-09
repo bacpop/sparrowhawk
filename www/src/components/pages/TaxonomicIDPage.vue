@@ -203,6 +203,7 @@
 <script lang="ts">
 import { defineComponent, ref, Ref, computed, onMounted } from "vue";
 import { useStore } from "vuex";
+import { useUploads } from "@/store/uploads";
 import { useDropzone } from "vue3-dropzone";
 import { useActions, useState } from "vuex-composition-helpers";
 import VueSlider from 'vue-3-slider-component';
@@ -246,7 +247,7 @@ export default defineComponent({
     const proportion_reads: Ref<number> = ref(1);
     const min_qual: Ref<number> = ref(20);
     const min_count: Ref<number> = ref(5);
-    const uploadedFileNames: Ref<string[]> = ref([]);
+    const uploadedFileNames = useUploads("taxonomicId");
 
     const { identifyFiles, resetAllResults_sketchlib, initSketchlibWorkers } = useActions(["identifyFiles", "resetAllResults_sketchlib", "initSketchlibWorkers"]);
     const { allResults_sketchlib } = useState(["allResults_sketchlib"]) as any;

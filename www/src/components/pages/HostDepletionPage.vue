@@ -215,6 +215,7 @@
 <script lang="ts">
 import { defineComponent, ref, Ref, computed, onMounted } from "vue";
 import { useStore } from "vuex";
+import { useUploads } from "@/store/uploads";
 import { useDropzone } from "vue3-dropzone";
 import { useActions, useState } from "vuex-composition-helpers";
 import { Check, FileUp, Loader2, Funnel, Info, Download, Trash2 } from "@lucide/vue";
@@ -257,7 +258,7 @@ export default defineComponent({
     const deplete: Ref<boolean> = ref(true);
     const abs_threshold: Ref<number> = ref(1);
     const rel_threshold: Ref<number> = ref(0.05);
-    const uploadedSampleNames: Ref<string[]> = ref([]);
+    const uploadedSampleNames = useUploads("hostDepletion");
 
     const { loadDeaconIndex, filterDeaconReads, resetAllResults_deacon, spawnDeaconWorker } = useActions([
       "loadDeaconIndex",
@@ -288,12 +289,12 @@ export default defineComponent({
       if (acceptFiles.length === 0) return;
       // Accumulate sample names from this batch
       const indxlist = getFilesToProcess(acceptFiles);
+      const names = [...uploadedSampleNames.value];
       for (const sublist of indxlist) {
         const sampleName = sampleNameOf(acceptFiles, sublist);
-        if (!uploadedSampleNames.value.includes(sampleName)) {
-          uploadedSampleNames.value.push(sampleName);
-        }
+        if (!names.includes(sampleName)) names.push(sampleName);
       }
+      uploadedSampleNames.value = names;
       filterDeaconReads({
         files: acceptFiles,
         deplete: deplete.value,

@@ -153,6 +153,16 @@ function clearEsmWatchdog(): void {
     esmStallTimer = undefined;
 }
 
+/** Stop a worker for good. Its handler goes first, so a message already on its way is dropped. */
+function retireWorker(worker: Worker | null | undefined): void {
+    if (!worker) return;
+    worker.onmessage = null;
+    worker.terminate();
+}
+
+/** The Deacon index's file, to load it again into a replacement worker. */
+let deaconIndexFile: File | null = null;
+
 export default {
     async processReads(context: ActionContext<RootState, RootState>, payload: {
         acceptFiles: Array<File>,
@@ -293,7 +303,7 @@ export default {
      *  instance unusable, and each worker caches its own. */
     async spawnAssemblerWorker(context: ActionContext<RootState, RootState>) {
         const {commit, state} = context;
-        state.workerState.worker?.terminate();
+        retireWorker(state.workerState.worker);
         const worker = new WorkerAssembler();
         observeWasmRuntime(worker, (notice) => commit("recordWasmRuntimeStatus", notice));
         commit("SET_WORKER", worker);
@@ -302,7 +312,7 @@ export default {
     /** Start the ska worker, which Mapping, Alignment and Transmission share. */
     async spawnSkaWorker(context: ActionContext<RootState, RootState>) {
         const {commit, state} = context;
-        state.workerState.worker_ska?.terminate();
+        retireWorker(state.workerState.worker_ska);
         const worker = new WorkerMapper();
         observeWasmRuntime(worker, (notice) => commit("recordWasmRuntimeStatus", notice));
         commit("SET_WORKER_SKA", worker);
@@ -311,12 +321,16 @@ export default {
     /** Start the Deacon worker; its wasm module is imported only when an index is loaded. */
     async spawnDeaconWorker(context: ActionContext<RootState, RootState>) {
         const {commit, state} = context;
-        state.workerState.worker_deacon?.terminate();
+        retireWorker(state.workerState.worker_deacon);
         commit("SET_WORKER_DEACON", new WorkerDepleter());
     },
 
     async resetAllResults(context: ActionContext<RootState, RootState>) {
-        const {commit} = context;
+        const {commit, dispatch, state} = context;
+        // Clearing mid-run stops the run: the worker is replaced, so its results never arrive.
+        if (state.processingState.isPreprocessing || state.processingState.isAssembling) {
+            await dispatch("spawnAssemblerWorker");
+        }
         commit("resetAllResults");
     },
 
@@ -1064,7 +1078,7 @@ export default {
         const workerCount = clampWorkerCount(numWorkers);
         // Terminate existing workers
         for (const worker of state.workerState.workers_sketchlib) {
-            worker.terminate();
+            retireWorker(worker);
         }
         commit("clearIdentifyWorkerMemory");
         // Spawn new pool
@@ -1077,7 +1091,10 @@ export default {
     },
 
     async resetAllResults_sketchlib(context: ActionContext<RootState, RootState>) {
-        const {commit} = context;
+        const {commit, dispatch, state} = context;
+        if (state.processingState.isIdentifying) {
+            await dispatch("initSketchlibWorkers", state.workerState.workers_sketchlib.length);
+        }
         commit("resetAllResults_sketchlib");
     },
 
@@ -1086,7 +1103,7 @@ export default {
         const { commit, state } = context;
         const workerCount = clampWorkerCount(numWorkers);
         for (const worker of state.workerState.workers_orphos) {
-            worker.terminate();
+            retireWorker(worker);
         }
         commit("clearGeneCallingWorkerMemory");
         const pool: Worker[] = [];
@@ -1180,7 +1197,10 @@ export default {
     },
 
     async resetAllResults_orphos(context: ActionContext<RootState, RootState>) {
-        const { commit } = context;
+        const { commit, dispatch, state } = context;
+        if (state.processingState.isCallingGenes) {
+            await dispatch("initCallerWorkers", state.workerState.workers_orphos.length);
+        }
         commit("resetAllResults_orphos");
     },
 
@@ -1188,6 +1208,7 @@ export default {
     async loadDeaconIndex(context: ActionContext<RootState, RootState>, payload: { file: File }) {
         const { commit, state } = context;
         if (!state.workerState.worker_deacon) return;
+        deaconIndexFile = payload.file;
         commit("setLoadingDeaconIndex");
         state.workerState.worker_deacon.postMessage({ loadIndex: true, file: payload.file });
         state.workerState.worker_deacon.onmessage = (msg) => {
@@ -1239,7 +1260,13 @@ export default {
     },
 
     async resetAllResults_deacon(context: ActionContext<RootState, RootState>) {
-        context.commit("resetAllResults_deacon");
+        const {commit, dispatch, state} = context;
+        if (state.processingState.isFilteringDeacon) {
+            await dispatch("spawnDeaconWorker");
+            // The index went with the old worker: load it again from its file.
+            if (deaconIndexFile) await dispatch("loadDeaconIndex", { file: deaconIndexFile });
+        }
+        commit("resetAllResults_deacon");
     },
 
     // AMR
@@ -1247,13 +1274,15 @@ export default {
         const {commit, state} = context;
         const workerCount = clampWorkerCount(numWorkers);
         for (const worker of state.workerState.workers_amr) {
-            worker.terminate();
+            retireWorker(worker);
         }
         const pool: Worker[] = [];
         for (let i = 0; i < workerCount; i++) {
             pool.push(new WorkerAmrDetector());
         }
         console.log(`Spawned ${workerCount} AMR worker(s)`);
+        // A new worker holds no index.
+        commit("setAmrIndexUnloaded");
         commit("SET_WORKERS_AMR", pool);
     },
 
@@ -1311,7 +1340,9 @@ export default {
     },
 
     async resetAllResults_amr(context: ActionContext<RootState, RootState>) {
-        context.commit("resetAllResults_amr");
+        const {commit, dispatch, state} = context;
+        if (state.processingState.isDetectingAmr) await dispatch("initAmrWorkers", 1);
+        commit("resetAllResults_amr");
     },
 
     // ESM / PROTEIN EMBEDDINGS
@@ -1319,7 +1350,7 @@ export default {
         const {commit, state, dispatch} = context;
         const workerCount = clampWorkerCount(numWorkers);
         for (const worker of state.workerState.workers_esm) {
-            worker.terminate();
+            retireWorker(worker);
         }
         esmGpuDevice = null;
         // The new instance holds no model, and cubecl's one-shot GPU init is reset with it.
@@ -1509,6 +1540,13 @@ export default {
     },
 
     async resetAllResults_esm(context: ActionContext<RootState, RootState>) {
-        context.commit("resetAllResults_esm");
+        const {commit, dispatch, state} = context;
+        if (state.processingState.isEmbedding) {
+            // Stop the stall watchdog and its retry too, or they would bring the run back.
+            clearEsmWatchdog();
+            commit("clearEsmRetry");
+            await dispatch("initEmbedderWorkers", 1);
+        }
+        commit("resetAllResults_esm");
     },
 };

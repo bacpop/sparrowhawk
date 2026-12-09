@@ -1,4 +1,4 @@
-import {AllResults, AllResultsSka, AllResultsSketchlib, AllResultsOrphos, AllResultsDeacon, AllResultsAmr, AllResultsEsm, EsmRetry, GpuAdapterInfo, TransmissionStandaloneResults, ProcessingState, ReadsPreprocessing, WorkerState,} from "@/types";
+import {AllResults, AllResultsSka, AllResultsSketchlib, AllResultsOrphos, AllResultsDeacon, AllResultsAmr, AllResultsEsm, EsmRetry, GpuAdapterInfo, TransmissionStandaloneResults, ProcessingState, ReadsPreprocessing, Uploads, WorkerState,} from "@/types";
 
 
 export interface RootState {
@@ -22,4 +22,5 @@ export interface RootState {
     gpuAdapters: GpuAdapterInfo[],
     transmissionStandalone: TransmissionStandaloneResults,
     processingState: ProcessingState,
+    uploads: Uploads,
 }

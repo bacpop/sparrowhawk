@@ -153,10 +153,11 @@
 </template>
 
 <script lang="ts">
-import { defineComponent, ref, Ref, onMounted } from "vue";
+import { defineComponent, ref, Ref, computed, onMounted } from "vue";
 import { useDropzone } from "vue3-dropzone";
 import { useActions, useState } from "vuex-composition-helpers";
 import { useStore } from "vuex";
+import { useUploads } from "@/store/uploads";
 import VueSlider from "vue-3-slider-component";
 import { ChartNetwork, Check, Download, FileUp, Info, Loader2, Network, Trash2 } from "@lucide/vue";
 import { Button } from "@/components/ui/button";
@@ -210,8 +211,8 @@ export default defineComponent({
     }
 
     const snp_threshold: Ref<number> = ref(20);
-    const alignmentFile: Ref<File | null> = ref(null);
-    const alignmentFileName: Ref<string | null> = ref(null);
+    const alignmentFile = useUploads("transmission");
+    const alignmentFileName = computed(() => alignmentFile.value?.name ?? null);
     const metadataRows: Ref<MetadataRow[]> = ref([]);
     const metadataError: Ref<string | null> = ref(null);
     const metadataFileName: Ref<string | null> = ref(null);
@@ -234,7 +235,6 @@ export default defineComponent({
         return;
       }
       alignmentFile.value = file;
-      alignmentFileName.value = file.name;
       resetTransmissionStandaloneResults();
     }
 
@@ -260,7 +260,6 @@ export default defineComponent({
 
     function clear(): void {
       alignmentFile.value = null;
-      alignmentFileName.value = null;
       snp_threshold.value = 20;
       metadataRows.value = [];
       metadataError.value = null;

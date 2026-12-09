@@ -18,6 +18,24 @@ export interface WorkerState {
     workers_esm: Worker[];
 }
 
+export interface MappingUpload {
+    name: string;
+    type: "reference" | "query";
+}
+
+/** What each tab's drop zone received. File objects stay plain: Vue does not make them reactive. */
+export interface Uploads {
+    assembly: File[];
+    mapping: MappingUpload[];
+    alignment: string[];
+    transmission: File | null;
+    taxonomicId: string[];
+    geneCalling: string[];
+    hostDepletion: string[];
+    amr: string[];
+    embeddings: string[];
+}
+
 export interface AllResults {
     nContigs: number | null;
     fastaGz: Uint8Array | null;

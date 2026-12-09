@@ -297,6 +297,7 @@ import {defineComponent, onMounted, ref, Ref} from "vue";
 import {useDropzone} from "vue3-dropzone";
 import {useActions, useState} from "vuex-composition-helpers";
 import {useStore} from "vuex";
+import { useUploads } from "@/store/uploads";
 import VueSlider from 'vue-3-slider-component';
 import "@fontsource/ibm-plex-mono";
 import {Check, FileUp, Loader2, Info, Box, Trash2} from "@lucide/vue";
@@ -342,7 +343,7 @@ export default defineComponent({
     const ksText: Ref<string> = ref("");
     const assemblying: Ref<boolean> = ref(false);
     const min_contig_length: Ref<number> = ref(500);
-    const uploadedFiles: Ref<File[]> = ref([]);
+    const uploadedFiles = useUploads("assembly");
 
     const {
       processReads,

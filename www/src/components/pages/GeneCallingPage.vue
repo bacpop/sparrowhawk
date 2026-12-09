@@ -334,6 +334,7 @@
 <script lang="ts">
 import { defineComponent, ref, Ref, computed, watch, nextTick, onBeforeUnmount, onMounted } from "vue";
 import { useStore } from "vuex";
+import { useUploads } from "@/store/uploads";
 import VueSelect from "vue3-select-component";
 import "vue3-select-component/styles";
 import VueSlider from 'vue-3-slider-component';
@@ -400,7 +401,7 @@ export default defineComponent({
     const tt: Ref<number> = ref(0);
     const maxWorkers = getMaxWorkerThreads();
     const numWorkers: Ref<number> = ref(store.state.workerState.workers_orphos.length || Math.min(4, maxWorkers));
-    const uploadedFileNames: Ref<string[]> = ref([]);
+    const uploadedFileNames = useUploads("geneCalling");
 
     const selectedGenome = ref<string | null>(null);
     const genomeViewerContainer = ref<HTMLDivElement | null>(null);
@@ -534,11 +535,7 @@ export default defineComponent({
 
     function onDropGenome(acceptFiles: File[]): void {
       const newNames = acceptFiles.map(f => f.name);
-      for (const name of newNames) {
-        if (!uploadedFileNames.value.includes(name)) {
-          uploadedFileNames.value.push(name);
-        }
-      }
+      uploadedFileNames.value = [...uploadedFileNames.value, ...newNames.filter((name) => !uploadedFileNames.value.includes(name))];
       callGenes({
         acceptFiles,
         metag: metag.value,

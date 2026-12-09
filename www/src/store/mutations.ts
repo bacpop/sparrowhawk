@@ -2,7 +2,7 @@ import {RootState} from "@/store/state";
 import type { TreeResult, TransmissionStandaloneResults, WasmRuntimeNotice } from "@/types";
 import { retainWasmRuntimeStatus } from "@/wasm/runtime";
 import type { Alignment, AlignmentProgress, AlignmentStage, AlignmentStageStatus } from "@/types";
-import {GeneCallResult, DepletionResult, AmrDetectionResult, Dict, TransmissionGraphData, ProteinEmbeddingResult, EsmRetry, GpuAdapterInfo} from "@/types";
+import {GeneCallResult, DepletionResult, AmrDetectionResult, Dict, TransmissionGraphData, ProteinEmbeddingResult, EsmRetry, GpuAdapterInfo, Uploads} from "@/types";
 
 export default {
     recordWasmRuntimeStatus(state: RootState, notice: WasmRuntimeNotice) {
@@ -132,6 +132,9 @@ export default {
     SET_WORKERS_ESM(state: RootState, workers: Worker[]) {
         state.workerState.workers_esm = workers;
     },
+    setUploads<K extends keyof Uploads>(state: RootState, input: { tab: K; value: Uploads[K] }) {
+        state.uploads[input.tab] = input.value;
+    },
 
     setPreprocessing(state: RootState, input: { nKmers: number, histo: [], used_min_count: number, elapsedMs?: number, k?: number, multik?: boolean }) {
         console.log("Preprocessing finished! Saving intermediate information in the state");
@@ -207,6 +210,9 @@ export default {
     },
 
     resetAllResults(state: RootState) {
+        state.processingState.isPreprocessing = false;
+        state.processingState.isAssembling = false;
+        state.processingState.assemblyState = '';
         state.processingState.multikLadder = [];
         state.processingState.multikStep = null;
         state.readsFileNames = null;
@@ -417,6 +423,8 @@ export default {
             results: {},
             error: null,
         };
+        state.processingState.isIdentifying = false;
+        state.processingState.isIdentifyingFiles = new Set<string>();
 
         for (const worker of state.workerState.workers_sketchlib) {
             worker.postMessage({reset: true});
@@ -473,6 +481,7 @@ export default {
 
     // DEACON
     setLoadingDeaconIndex(state: RootState) {
+        state.allResults_deacon.indexLoaded = false;
         state.allResults_deacon.isLoadingIndex = true;
     },
     setDeaconIndexLoaded(state: RootState, input: { fileName: string; info: string }) {
@@ -497,19 +506,11 @@ export default {
     setDeaconError(state: RootState, msg: string) { state.allResults_deacon.error = msg; },
 
     resetAllResults_deacon(state: RootState) {
-        state.allResults_deacon = {
-            indexFileName: null,
-            indexInfo: null,
-            indexLoaded: false,
-            isLoadingIndex: false,
-            results: {},
-            error: null,
-        };
+        // The index stays loaded: Clear removes results only.
+        state.allResults_deacon.results = {};
+        state.allResults_deacon.error = null;
         state.processingState.isFilteringDeacon = false;
         state.processingState.isFilteringDeaconFiles = new Set<string>();
-        if (state.workerState.worker_deacon) {
-            state.workerState.worker_deacon.postMessage({ reset: true });
-        }
     },
 
     // AMR
@@ -522,6 +523,12 @@ export default {
         state.allResults_amr.indexLoaded = true;
         state.allResults_amr.indexFileName = input.fileName;
         state.allResults_amr.indexInfo = input.info;
+    },
+    setAmrIndexUnloaded(state: RootState) {
+        state.allResults_amr.indexLoaded = false;
+        state.allResults_amr.isLoadingIndex = false;
+        state.allResults_amr.indexFileName = null;
+        state.allResults_amr.indexInfo = null;
     },
     addDetectingAmrFile(state: RootState, sampleName: string) {
         state.processingState.isDetectingAmrFiles.add(sampleName);

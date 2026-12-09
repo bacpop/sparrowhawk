@@ -144,6 +144,18 @@ export const emptyState = (): RootState => ({
         embeddingDone: 0,
         embeddingTotal: 0,
     },
+
+    uploads: {
+        assembly: [],
+        mapping: [],
+        alignment: [],
+        transmission: null,
+        taxonomicId: [],
+        geneCalling: [],
+        hostDepletion: [],
+        amr: [],
+        embeddings: [],
+    },
 });
 
 /** House-style duration label, e.g. "8.2 s" (same idiom as the protein-embeddings summary). */
