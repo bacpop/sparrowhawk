@@ -25,7 +25,8 @@ for (const directory of values.package) {
     const klebsiella = identify(data, fileFrom(join(DATA, "GCA_004138665.1.fasta.gz")));
     assert.match(klebsiella.top, /Klebsiella/, "the K. pneumoniae example's top hit");
     golden(`sketchlib-${target}`, [...observed, klebsiella], values["update-golden"]);
-    // The page also accepts .fna, which the crate rejects with a panic: this ends the instance, so it runs last.
-    assert.throws(() => data.query(fileFrom(join(tests, "R6.fa.gz"), "R6.fna"), null, 1, 5, 20));
+    // The page also accepts .fna: the crate tells FASTA and gzip from the content, not the name.
+    const renamed = identify(data, fileFrom(join(tests, "R6.fa.gz"), "R6.fna"));
+    assert.deepEqual({ ...renamed, sample: "R6.fa.gz" }, observed[0], "an .fna name changes nothing");
     report(`PASS sketchlib ${target} (${root})`);
 }
