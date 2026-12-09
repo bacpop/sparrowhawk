@@ -21,7 +21,7 @@
         <div class="mt-3 text-sm text-gray-600 max-h-64 overflow-y-auto">
           <TabsContent value="overview" class="space-y-4">
             <p>
-              Upload one assembled genome FASTA file to scan for AMR report units with the bundled AMRFinderPlus k-mer index.
+              Upload one assembled genome in FASTA format (.fa, .fna, .fasta or .fas, gzipped or not) to scan its contigs for antimicrobial resistance (AMR), stress-response and virulence genes, by k-mer matching against the bundled AMRFinderPlus database index (version 2026-05-15.1, k = 23). Hits are reported either as exact genes or as collapsed gene groups, and can be downloaded as TSV. Point mutations are not detected.
             </p>
           </TabsContent>
 
@@ -29,11 +29,11 @@
             <dl class="space-y-3">
               <div>
                 <dt class="font-medium text-gray-900">Minimum exact-gene fraction</dt>
-                <dd class="ml-4">Minimum fraction of diagnostic k-mers required for exact gene report units.</dd>
+                <dd class="ml-4">Minimum fraction (0–1) of a gene's diagnostic k-mers that must be found for it to be reported as that exact gene. By default 0.30.</dd>
               </div>
               <div>
                 <dt class="font-medium text-gray-900">Minimum gene-group fraction</dt>
-                <dd class="ml-4">Minimum fraction of diagnostic k-mers required for collapsed hierarchy report units.</dd>
+                <dd class="ml-4">Minimum fraction (0–1) of diagnostic k-mers required to report a collapsed gene group or hierarchy unit. By default 0.10.</dd>
               </div>
             </dl>
           </TabsContent>

@@ -17,7 +17,7 @@
                   <Info class="w-3.5 h-3.5 text-gray-400 cursor-help" />
                 </TooltipTrigger>
                 <TooltipContent>
-                  <p class="max-w-xs">Controls the filtering of nucleotides depending on the sequencing error information.</p>
+                  <p class="max-w-xs">Bases of FASTQ reads with a Phred quality below this value are discarded. Ignored for FASTA input.</p>
                 </TooltipContent>
               </Tooltip>
               Minimum read quality
@@ -44,7 +44,7 @@
                   <Info class="w-3.5 h-3.5 text-gray-400 cursor-help" />
                 </TooltipTrigger>
                 <TooltipContent>
-                  <p class="max-w-xs">Only k-mers appearing more than this value will be used.</p>
+                  <p class="max-w-xs">Only k-mers seen at least this many times in the reads are used (1 disables the filter). Ignored for FASTA input.</p>
                 </TooltipContent>
               </Tooltip>
               Min counts for k-mer filtering
@@ -71,7 +71,7 @@
                   <Info class="w-3.5 h-3.5 text-gray-400 cursor-help" />
                 </TooltipTrigger>
                 <TooltipContent>
-                  <p class="max-w-xs">A real number between 0 and 1 that controls what proportion of reads to use for processing.</p>
+                  <p class="max-w-xs">Fraction of FASTQ reads to use, spread evenly through each file. Ignored for FASTA input.</p>
                 </TooltipContent>
               </Tooltip>
               Proportion of reads
@@ -98,7 +98,7 @@
                   <Info class="w-3.5 h-3.5 text-gray-400 cursor-help" />
                 </TooltipTrigger>
                 <TooltipContent>
-                  <p class="max-w-xs">Number of parallel workers used to process samples simultaneously. Higher values speed up processing of multiple files but use more memory.</p>
+                  <p class="max-w-xs">Number of parallel workers used to process samples simultaneously. Higher values speed up processing of multiple files but use more memory (about 200 MB more per worker with reads).</p>
                 </TooltipContent>
               </Tooltip>
               Workers
@@ -130,7 +130,7 @@
           Error during processing — most likely a memory issue. Try with fewer or smaller files.
         </template>
         <template v-else-if="sketchlibError === 'asset'">
-          Failed to load the bundled taxonomic reference asset. Restart the Electron app, and check that the packaged build includes `inverted_k_17_ss_50_20261208.ski`.
+          Failed to load the taxonomic reference index. Check your connection and reload the page; in the desktop app, restart it and check that the packaged build includes the index.
         </template>
         <template v-else>
           {{ sketchlibError }}

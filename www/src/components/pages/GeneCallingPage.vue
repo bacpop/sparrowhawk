@@ -134,7 +134,7 @@
                 <Info class="w-3.5 h-3.5 text-gray-400 cursor-help" />
               </TooltipTrigger>
               <TooltipContent>
-                <p class="max-w-xs">Force the algorithm to not use Shine-Dalgarno sequences for calling genes</p>
+                <p class="max-w-xs">Force the algorithm to not use Shine-Dalgarno sequences for calling genes (single-genome mode only)</p>
               </TooltipContent>
             </Tooltip>
             <label for="non_sd">

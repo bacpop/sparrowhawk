@@ -16,7 +16,9 @@
     </h3>
     <p class="text-sm">
       Anyone with whole genome sequence data of bacteria who wishes to do genome assembly, sequence mapping and
-      alignment, and taxonomic identification from their Internet browser, without installing anything in their computer
+      alignment, transmission and population clustering, taxonomic identification, gene calling, host read depletion, AMR
+      gene detection, or protein embedding from their Internet browser (or our desktop program), without installing
+      anything in their computer
       nor using command line software. It is also useful for sensitive data analysis, as everything is run locally and
       nothing leaves your computer. This also makes it applicable for low resource contexts, such as having a bad
       Internet connection, or even not having a laptop at your disposal, as this website can be run in your
@@ -74,30 +76,37 @@
 
     <h3 class="mt-2 mb-2 font-medium">What can I do in the "Taxonomic ID" tab?</h3>
     <p class="text-sm">
-      Here you can identify the taxonomic classification at the level of species of bacterial genomic sequences (either
-      reads in FASTQ format, or any FASTA sequence). For that, you just need to "upload" (load into memory) your
-      sequence files, and you will obtain the three most closest results, with its probability, that the methodology
-      obtains for your sequences. You can download the results in TSV format. For analysing several files, you can increase
-      the number of threads as multi-file processing is parallelised. You can check the documentation for more information on how this works.
+      Here you can identify the species of bacterial genomic sequences: reads in FASTQ format (an R1/R2 pair of
+      files is analysed as one sample) or assemblies in FASTA format, gzipped or not. Just
+      "upload" (load into memory) your files, and for each sample you will obtain the references from the three
+      best-matching ranks of the index, each with its estimated average nucleotide identity (ANI); references tied at a
+      rank are all shown. You can download the results in TSV format. For analysing several files, you can increase the
+      number of workers, as multi-file processing is parallelised. You can check the documentation for more information on
+      how this works.
     </p>
 
     <h3 class="mt-2 mb-2 font-medium">What can I do in the "Gene calling" tab?</h3>
     <p class="text-sm">
       Here you can call genes from any bacterial genomic sequences in FASTA format. For that, you just need to "upload" (load into memory) your sequence files, and you will obtain a GFF file to download. We have also included a genome viewer so that you 
-      will be able to see your recently called genes. You can analyse simultaneously multiple files, and download in bulk the results.
+      will be able to see your recently called genes. Called genes are also screened for AMR genes, which are annotated in the GFF and downloadable as a table. You can analyse simultaneously multiple files, and download in bulk the results.
       This algorithm is parallelised when you analyse more than one file, you can set the amount of parallel threads in the arguments. You can check the documentation for more information on how this works.
     </p>
 
     <h3 class="mt-2 mb-2 font-medium">What can I do in the "Host depletion" tab?</h3>
     <p class="text-sm">
-      Here you can call either filter or select reads or sequences in general. This is particularly useful when dealing with human bacterial samples, that might be contaminated with host DNA, and you usually want to filter as much as you can that part, for data protection and privacy reasons.
-      To use this, first upload an index. There is one example provided in the "How to use Host depletion" block that is a compact human read index. You can create your own using Deacon. Afterwards, you can upload your reads (in pairs or individual files) by drag and drop or selecting them manually. You can process multiple sequentially (this is not parallelised). At the end, all the results will be available for download individually or in bulk as .zip or .tar.gz files. You can check the documentation for more information on how this works.
+      Here you can either filter out or select reads (or sequences in general) that match an index. This is particularly useful when dealing with human bacterial samples, which might be contaminated with host DNA that you usually want to remove as much as you can, for data protection and privacy reasons.
+      To use this, first upload a Deacon index (.idx). There is one example provided in the "How to use Host depletion" block that is a human read index. You can create your own using Deacon. Afterwards, you can upload your FASTQ or FASTA files, gzipped or not (FASTQ R1/R2 pairs are filtered pair by pair), by drag and drop or selecting them manually. You can process multiple samples sequentially (this is not parallelised). At the end, all the results will be available for download individually or in bulk as .zip or .tar.gz files. You can check the documentation for more information on how this works.
+    </p>
+
+    <h3 class="mt-2 mb-2 font-medium">What can I do in the "AMR detection" tab?</h3>
+    <p class="text-sm">
+      Here you can scan one assembled bacterial genome (FASTA, gzipped or not) for antimicrobial resistance, stress-response and virulence genes, by k-mer matching against a bundled index of the NCBI AMRFinderPlus database. Hits are reported as exact genes or broader gene groups, with the fraction of diagnostic k-mers found, and can be downloaded as a TSV. Point mutations are not detected. Genes called in the "Gene calling" tab are screened with the same index. You can check the documentation for more information on how this works.
     </p>
 
     <h3 class="mt-2 mb-2 font-medium">What can I do in the "Embed proteins" tab?</h3>
     <p class="text-sm">
       Here you can turn protein sequences into embeddings: fixed-length numerical vectors produced by a protein language model, which capture something of a protein's biochemistry and likely structure. Proteins that are functionally or structurally related tend to have similar embeddings even when their sequences have diverged too far for alignment to help, which makes them a useful starting point for clustering, similarity search, or visualisation.
-      Just "upload" (load into memory) a protein FASTA file and each sequence is passed through ESM-2 (8M), the smallest ESM-2 model, running entirely in your browser. You get one 320-dimensional vector per protein, averaged over its residues, downloadable as a TSV. The first use downloads the model (about 14 MB), which your browser then caches. If your browser and hardware support WebGPU the model runs on your GPU, which is much faster than the CPU fallback. You can check the documentation for more information on how this works.
+      Just "upload" (load into memory) a protein FASTA file and each sequence is passed through ESM-2 (8M), the smallest ESM-2 model, running entirely in your browser. You get one 320-dimensional vector per protein, averaged over its residues, downloadable as a TSV. The first use downloads the embedding engine (about 11 MB) and the model (about 14 MB). It runs on your CPU by default; if your browser exposes WebGPU, you can switch on GPU acceleration, which may be faster depending on your browser, operating system and hardware. Each protein is also placed on a two-dimensional map, coloured by length. You can check the documentation for more information on how this works.
     </p>
 
     <h3 class="mt-2 mb-2 font-medium">Where can I find information on what parameters to use?</h3>
@@ -144,6 +153,9 @@
       </li>
       <li class="text-sm list-disc ml-5">
         Underlying gene calling code: Orphos, a Prodigal Rust port. <a target="_blank" href="https://github.com/FullHuman/orphos" class="text-blue-500 underline">Link to repository</a>. <a target="_blank" href="https://github.com/hyattpd/Prodigal" class="text-blue-500 underline">Link to Prodigal's repository</a>. <a target="_blank" href="https://doi.org/10.1186/1471-2105-11-119" class="text-blue-500 underline">Link to Prodigal's paper</a>.
+      </li>
+      <li class="text-sm list-disc ml-5">
+        Underlying AMR detection code: sparrowhawk-amr, using the NCBI AMRFinderPlus database. <a target="_blank" href="https://github.com/bacpop/sparrowhawk-amr" class="text-blue-500 underline">Link to repository</a>. <a target="_blank" href="https://github.com/ncbi/amr" class="text-blue-500 underline">Link to AMRFinderPlus</a>.
       </li>
       <li class="text-sm list-disc ml-5">
         Protein embedding model: ESM-2. <a target="_blank" href="https://huggingface.co/facebook/esm2_t6_8M_UR50D" class="text-blue-500 underline">Link to model</a>. <a target="_blank" href="https://github.com/facebookresearch/esm" class="text-blue-500 underline">Link to repository</a>. <a target="_blank" href="https://www.science.org/doi/10.1126/science.ade2574" class="text-blue-500 underline">Link to paper</a>.

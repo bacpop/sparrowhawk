@@ -33,7 +33,7 @@
                   <Info class="w-3.5 h-3.5 text-gray-400 cursor-help" />
                 </TooltipTrigger>
                 <TooltipContent>
-                  <p class="max-w-xs">Minimum number of matching k-mers required to classify a read as host-derived. Must be a positive integer.</p>
+                  <p class="max-w-xs">Minimum number of distinct minimisers a read must share with the host index to be classified as host-derived. Must be a positive integer.</p>
                 </TooltipContent>
               </Tooltip>
               Absolute threshold
@@ -60,7 +60,7 @@
                   <Info class="w-3.5 h-3.5 text-gray-400 cursor-help" />
                 </TooltipTrigger>
                 <TooltipContent>
-                  <p class="max-w-xs">Minimum proportion of k-mers matching the host index required to classify a read as host-derived. A value between 0 and 1.</p>
+                  <p class="max-w-xs">Minimum proportion of a read's minimisers that must be shared with the host index to classify it as host-derived. A value between 0 and 1.</p>
                 </TooltipContent>
               </Tooltip>
               Relative threshold

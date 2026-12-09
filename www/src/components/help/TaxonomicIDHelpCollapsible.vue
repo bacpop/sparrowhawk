@@ -21,10 +21,11 @@
         <div class="mt-3 text-sm text-gray-600 max-h-64 overflow-y-auto">
           <TabsContent value="overview" class="space-y-4">
             <p>
-              Here you can identify the taxonomic classification at the level of species of bacterial genomic sequences (either
-              reads in FASTQ format, or any FASTA sequence). For that, you just need to "upload" (load into memory) your
-              sequence files, and you will obtain the three most closest results, with its probability, that the methodology
-              obtains for your sequences. You can check the documentation for more information on how this works.
+              Here you can identify the species of bacterial genomic sequences: reads in FASTQ format (an R1/R2 pair of
+              files is analysed as one sample) or assemblies in FASTA format, gzipped or not. Just
+              "upload" (load into memory) your files, and for each sample you will obtain the references from the three
+              best-matching ranks of the index, each with its estimated average nucleotide identity (ANI); references tied at a
+              rank are all shown. You can check the documentation for more information on how this works.
             </p>
 
             <div>
@@ -44,19 +45,19 @@
             <dl class="space-y-3">
               <div>
                 <dt class="font-medium text-gray-900">Minimum read quality</dt>
-                <dd class="ml-4">The quality of the input fastq files, it is an integer from zero to 33. By default, 20.</dd>
+                <dd class="ml-4">Bases of FASTQ reads with a Phred quality score below this value are discarded (treated like an N). An integer from 0 to 33; by default, 20. Ignored for FASTA input.</dd>
               </div>
               <div>
                 <dt class="font-medium text-gray-900">Minimum counts for k-mer filtering</dt>
-                <dd class="ml-4">Another integer for a filtering step, by default 5.</dd>
+                <dd class="ml-4">Minimum number of times a k-mer must appear in the reads to be used, which removes most sequencing errors. An integer from 1 to 30 (1 disables the filter); by default, 5. Ignored for FASTA input.</dd>
               </div>
               <div>
                 <dt class="font-medium text-gray-900">Proportion of reads</dt>
-                <dd class="ml-4">When using reads, this allows to subsample them (making thus the analysis faster). A real number between 0 and 1.</dd>
+                <dd class="ml-4">When using reads (FASTQ), this subsamples them evenly through each file to make the analysis faster. A real number from 0.05 to 1; by default 1. Ignored for FASTA input.</dd>
               </div>
               <div>
                 <dt class="font-medium text-gray-900">Workers</dt>
-                <dd class="ml-4">When uploading multiple files, they are processed in different threads. This allows you to select how many you want to create. More will speed up processing of multiple files, but also consume more memory.</dd>
+                <dd class="ml-4">When uploading multiple files, they are processed in parallel workers, one sample per worker. More workers speed up processing of multiple files, but also use more memory: each worker identifying reads holds a k-mer counting filter of about 200 MB.</dd>
               </div>
             </dl>
           </TabsContent>

@@ -30,10 +30,11 @@
               Load a protein FASTA and each sequence is passed through
               <a href="https://huggingface.co/facebook/esm2_t6_8M_UR50D" target="_blank" class="text-blue-600 hover:underline">ESM-2 (8M)</a>,
               the smallest of the ESM-2 family, running entirely in your browser. You get one 320-dimensional vector per
-              protein, averaged over its residues, which you can download as a TSV.
+              protein, averaged over its residues, which you can download as a TSV. Proteins longer than 1,022 residues
+              (the model's limit) are truncated to their first 1,022 residues and flagged in the table and the TSV.
             </p>
             <p>
-              The first use downloads the model (about 14 MB). Everything run on your CPU by default, which might be the faster choice in some occasions. You can enable optional GPU acceleration through WebAssembly
+              The first use downloads the embedding engine (about 11 MB) and the model (about 14 MB). Everything runs on your CPU by default, which might be the faster choice in some occasions. You can enable optional GPU acceleration through WebGPU.
             </p>
 
             <p>
@@ -77,7 +78,7 @@
                 <dt class="font-medium text-gray-900">Automatic device selection</dt>
                 <dd class="ml-4">
                   On by default, and only relevant with GPU acceleration enabled. A page cannot enumerate the GPUs in
-                  your machine, but it can ask for a high-performance or a low-power one, and the browser honours that
+                  your machine, but it can ask for a high-performance or a low-power one, and the browser may honour that
                   hint. Uncheck it to pick between them yourself. Those two are the only choices available, however many GPUs you have.
                 </dd>
               </div>
@@ -86,7 +87,7 @@
                 <dd class="ml-4">
                   How many pieces of GPU work are queued up into a single submission, and only relevant
                   with GPU acceleration enabled. The best value depends on your browser, which is why it
-                  is adjustable.
+                  is adjustable. By default 32, from 1 to 256 in doubling steps; changing it reloads the model.
                 </dd>
               </div>
             </dl>

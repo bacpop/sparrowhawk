@@ -17,7 +17,7 @@
                 <Info class="w-3.5 h-3.5 text-gray-400 cursor-help" />
               </TooltipTrigger>
               <TooltipContent>
-                <p class="max-w-xs">Run the model on your GPU via WebGPU. This might accelerate the results, depending on browser, operating system, and hardware. Off by default; results are identical either way.</p>
+                <p class="max-w-xs">Run the model on your GPU via WebGPU. This might accelerate the results, depending on browser, operating system, and hardware. Off by default; results agree with the CPU's up to tiny floating-point differences.</p>
               </TooltipContent>
             </Tooltip>
             <label for="use_gpu">
@@ -32,7 +32,7 @@
                 <Info class="w-3.5 h-3.5 text-gray-400 cursor-help" />
               </TooltipTrigger>
               <TooltipContent>
-                <p class="max-w-xs">Let the browser pick. Uncheck to choose between the GPUs it reports. Useful when a dedicated/discrete card and an integrated one are both present.</p>
+                <p class="max-w-xs">Ask the browser for its high-performance GPU. Uncheck to choose between the high-performance and low-power GPUs it reports. Useful when a dedicated/discrete card and an integrated one are both present.</p>
               </TooltipContent>
             </Tooltip>
             <label for="auto_device">
@@ -47,7 +47,7 @@
                   <Info class="w-3.5 h-3.5 text-gray-400 cursor-help" />
                 </TooltipTrigger>
                 <TooltipContent>
-                  <p class="max-w-xs">The page cannot enumerate GPUs, but it can ask for a high-performance or a low-power one, and the browser honours that hint.</p>
+                  <p class="max-w-xs">The page cannot enumerate GPUs, but it can ask for a high-performance or a low-power one, and the browser may honour that hint.</p>
                 </TooltipContent>
               </Tooltip>
               GPU device
@@ -155,7 +155,7 @@
           </span>
           <template v-else>
             <span>CPU<span v-if="esmBackendFallbackReason"> · GPU unavailable</span></span>
-            <span> · considerably slower; consider a smaller file</span>
+            <span> · can be slow for large files; consider a smaller file</span>
           </template>
         </div>
 

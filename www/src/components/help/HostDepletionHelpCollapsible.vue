@@ -22,7 +22,7 @@
           <TabsContent value="overview" class="space-y-4">
             <p>
               Here you can either select or filter your reads (or in general, sequences) to, for example, remove host reads from your sequencing experiment data.
-              To do so, you will need an index, to be created with <a href="https://github.com/bede/deacon" target="_blank" class="text-blue-600 hover:underline">Deacon</a>. You have an example index below you can use. Afterwards, you can drag-and-drop, or select one or multiple FASTQ or FASTA files to process them. Afterwards, you can get back your filtered (or selected) reads (or sequences). Below we also provide an example small human respiratory tract metagenome you can use.
+              To do so, you will need an index, to be created with <a href="https://github.com/bede/deacon" target="_blank" class="text-blue-600 hover:underline">Deacon</a>. You have an example index below you can use. Afterwards, you can drag-and-drop, or select, one or multiple FASTQ or FASTA files, gzipped or not, to process them; FASTQ R1/R2 pairs are filtered as pairs, keeping or removing both mates together. Afterwards, you can get back your filtered (or selected) reads (or sequences). Below we also provide an example small human respiratory tract metagenome you can use.
             </p>
 
             <div>
@@ -49,11 +49,11 @@
               </div>
               <div>
                 <dt class="font-medium text-gray-900">Absolute threshold</dt>
-                <dd class="ml-4">This is the minimum number of k-mers that must match between a read and an index to select a read (and filter/keep it, depending on whether depleted mode is activated or not). Both this and the relative threshold must be satisfied to select a read.</dd>
+                <dd class="ml-4">This is the minimum number of distinct minimisers (k-mers sampled from the read) that must match between a read and an index to select a read (and filter/keep it, depending on whether depleted mode is activated or not). Both this and the relative threshold must be satisfied to select a read.</dd>
               </div>
               <div>
                 <dt class="font-medium text-gray-900">Relative threshold</dt>
-                <dd class="ml-4">This is the percentage (set as a real number between 0 and 1) of k-mers that must match between a read and an index to select a read (and filter/keep it, depending on whether depleted mode is activated or not). Both this and the absolute threshold must be satisfied to select a read.</dd>
+                <dd class="ml-4">This is the percentage (set as a real number between 0 and 1) of distinct minimisers (k-mers sampled from the read) that must match between a read and an index to select a read (and filter/keep it, depending on whether depleted mode is activated or not). Both this and the absolute threshold must be satisfied to select a read.</dd>
               </div>
             </dl>
           </TabsContent>
