@@ -1,8 +1,9 @@
 # WASM checks
 
 One Node 24 script per tool, each loading the site's WASM package (a web-target build) and replaying its
-worker's calls at the page's defaults. `browser.mjs` stands in for `File`, `FileReaderSync` and `postMessage`, and the inputs are in the repository, mostly in
-`data/` (see `data/README.txt`, and `make_examples.py` to rebuild it from the site's examples).
+worker's calls at the page's defaults. `browser.mjs` stands in for `File`, `FileReaderSync` and `postMessage`, and the inputs are in the repository: the crates' own
+test fixtures (`rust/*/tests/…`), the site's assets in `www/public/`, and, for the rest, `data/` (see
+`data/README.txt`, and `make_examples.py` to rebuild it from the site's examples).
 
 From `www/`:
 
@@ -21,6 +22,8 @@ The assembler's check also takes `--native-single` and `--native-multik`, contig
 --no-graphs --no-histo` (with `-k 31` for the first), and reports whether the browser builds match them.
 
 The assembler check decompresses its four gzip downloads. It compares the FASTA's contigs with the
-goldens; for single-k, it checks only that the DOT and GFA files have a header and are not empty. It also
-checks that the output getters hand each buffer over only once, and covers fixed quality floors and empty
-FASTA output.
+goldens; for the graphs, at single and multiple k alike, it checks that the GFA and GFA2 files start with
+their headers, that the DOT file is not empty, and that the GFA leaves out unlinked segments shorter than
+the minimum contig length. It also checks that the output getters hand each buffer over only once, that
+gzipped and uncompressed reads assemble alike, that an even k is rejected, and that the read-progress
+percentage only rises, and covers fixed quality floors and empty FASTA output.

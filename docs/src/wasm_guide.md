@@ -1,6 +1,6 @@
 # Guide to compile methods or tools to WebAssembly
 
-This guide is aimed at bioinformaticians who are comfortable writing Rust and want to bring their tools to the web via WebAssembly (wasm). It covers the essential concepts, toolchain, workflow, and known limitations, using the same approach as this repository: Rust compiled with `wasm-pack`, and a plain-JavaScript front end that calls into the resulting module.
+This guide is aimed at bioinformaticians who are comfortable writing Rust and want to bring their tools to the web via WebAssembly (wasm). It covers the essential concepts, toolchain, workflow, and known limitations, using the same approach as this repository: Rust compiled with `wasm-pack`, and a Vue 3 and TypeScript front end that calls into the resulting module from Web Workers.
 
 ---
 
@@ -11,7 +11,7 @@ This guide is aimed at bioinformaticians who are comfortable writing Rust and wa
 3. [Toolchain](#toolchain)
 4. [Workflow](#workflow)
 5. [Designing the Rust interface](#designing-the-rust-interface)
-6. [Building and bundling](#building-and-bundling)
+6. [Building and bundling](#building-and-bundling-automatically)
 7. [Web integration](#web-integration)
 8. [Limitations](#limitations)
 9. [A note on WebGPU](#a-note-on-webgpu)
@@ -48,7 +48,7 @@ The `wasm64-unknown-unknown` target, corresponding to the WebAssembly Memory64 p
 
 - **Toolchain:** `wasm-bindgen` supports the target from 0.2.120, which `scripts/build_wasm64.py` checks for. The target is Tier 3, so it needs nightly Rust and `-Z build-std`, with the `rust-src` component installed.
 - **Building:** `scripts/build_wasm64.py --crate <crate> --module <name>` builds with cargo and runs `wasm-bindgen --target web` directly, without `wasm-pack`, into `www/public/pkg_wasm64/<name>/`. It sets the module's maximum memory to 16 GiB.
-- **Loading:** `www/src/wasm/loader.ts` tries the wasm64 package first and falls back to the usual `wasm-pack` wasm32 package in browsers without Memory64. `WasmRuntimeWarnings.vue` tells the user when that happens, since the fallback keeps the 4 GiB limit.
+- **Loading:** `www/src/wasm/loader.ts` tries the wasm64 package first and falls back to the usual `wasm-pack` wasm32 package whenever it cannot load it: in browsers without Memory64, or when the wasm64 package was not built (as in a plain local `npm run serve`). `WasmRuntimeWarnings.vue` tells the user when that happens, since the fallback keeps the 4 GiB limit.
 
 A tool that must also run on the wasm32 fallback still has to keep its memory within 4 GiB there, and the interface between Rust and JavaScript should be designed accordingly.
 
@@ -62,8 +62,8 @@ Install the following tools before starting:
 # Install the wasm target for the Rust standard library
 rustup target add wasm32-unknown-unknown
 
-# Install wasm-pack — handles compilation, wasm-bindgen, and JS/TS glue generation
-cargo install wasm-pack
+# Install wasm-pack 0.15.0: older versions fail on some crates ("Only 1 table definition allowed in MVP")
+cargo install wasm-pack --version 0.15.0 --locked
 ```
 
 The central tool is [`wasm-pack`](https://rustwasm.github.io/wasm-pack/). It orchestrates, so that you don't need to take care of this:
@@ -119,8 +119,7 @@ crate-type = ["cdylib"]
 ### Whatever version you want/need, here 0.2 is an example
 wasm-bindgen = "0.2"
 
-# For returning errors to JS:
-# wasm-bindgen = { version = "0.2", features = ["serde-serialize"] }
+# Errors need no extra feature: return Result<T, JsValue> (or JsError) from exported functions.
 ```
 
 If you want, you can also declare it as `rlib` in the same crate-type variable in the toml file.
@@ -196,7 +195,7 @@ impl KmerCounter {
 
 The types that `wasm-bindgen` handles transparently include: `bool`, `i32`/`u32`/`i64`/`u64`/`f32`/`f64`, `String`/`&str`, `Vec<u8>`/`&[u8]` (as `Uint8Array` in JS), and `JsValue`. For returning richer structured data (e.g., multiple fields), consider:
 
-- Returning a `JsValue` built with `serde_wasm_bindgen` (requires the `serde` feature).
+- Returning a `JsValue` built with the separate `serde-wasm-bindgen` crate from a `#[derive(Serialize)]` type (no sparrowhawk crate does this yet).
 - Using multiple getter methods on an exported struct.
 - Encoding the result as JSON and returning it as a `String`.
 
@@ -268,10 +267,10 @@ When you run `npm run build` or `npm run serve`, the wasm-pack-plugin automatica
 3. Optimizes the WASM binary with `wasm-opt`
 4. Places the output files in the specified `outDir`
 
-The output in `src/pkg/` will contain:
-- `<crate_name>_bg.wasm` — the compiled WASM binary
-- `<crate_name>.js` — the JavaScript glue module
-- `<crate_name>.d.ts` — TypeScript declarations
+The output in `src/pkg/` will contain (the plugin passes `--out-name index` unless you set `outName`):
+- `index_bg.wasm` — the compiled WASM binary
+- `index.js` and `index_bg.js` — the JavaScript glue module
+- `index.d.ts` and `index_bg.wasm.d.ts` — TypeScript declarations
 - `package.json` — npm package metadata
 
 ### Manual Build (Alternative)
@@ -279,17 +278,14 @@ The output in `src/pkg/` will contain:
 If you need to build manually outside the Vue build process:
 
 ```bash
-# Navigate to your Rust crate directory
+# From your crate's folder, so its .cargo/config.toml (SIMD flags) applies
 cd ../rust/your-crate
 
-# Build with wasm-pack
-wasm-pack build --target web --release --no-default-features --features wasm
-
-# Copy the pkg directory to your Vue project
-cp -r pkg ../web/www/src/pkg
+# The bundler target, as the plugin builds it; add --features only if your crate needs them
+wasm-pack build --target bundler --release --out-dir ../../www/src/pkg --out-name index
 ```
 
-> **Note**: The manual approach requires you to manually copy files and may not integrate as smoothly with the Vue development server.
+> **Note**: a manual build is not rebuilt by the development server; run it again after each change to the crate.
 
 <!--## Calling from JavaScript/TypeScript
 
@@ -472,6 +468,8 @@ One simple way of dealing with your Rust code in your website is through **web w
 
 Here's a more complete example showing how you can write your web workers. You will create usually two files, one with the actual class definition, and other with how to deal with the messages that you will exchange between it and the main thread that runs your website. Let's go with the first file (class declaration):
 
+sparrowhawk itself names worker files `*.worker.ts`, routes them through `worker-loader` in `vue.config.js`, and creates them with `new WorkerX()` from a default import, each declared in `www/src/workers/workers.d.ts`. The `new Worker(new URL(…, import.meta.url))` form below is webpack 5's built-in alternative, for a project without `worker-loader`.
+
 ```typescript
 // src/workers/BioWorker.ts
 interface WasmModule {
@@ -494,11 +492,12 @@ export class BioWorker {
     this.wasmPromise = new Promise((resolve) => {
       this.worker.onmessage = (event) => {
         if (event.data.type === 'wasm_loaded') {
-          this.wasm = event.data.wasm;
+          this.wasm = true;
           resolve(this.wasm);
         }
       };
     });
+    this.worker.postMessage({ type: 'init' });
   }
   
   private async waitForWasm(): Promise<WasmModuleAny> {
@@ -561,7 +560,7 @@ self.onmessage = async (event) => {
         if (wasm.init) {
           await wasm.init();
         }
-        self.postMessage({ type: 'wasm_loaded', wasm });
+        self.postMessage({ type: 'wasm_loaded' });
         break;
         
       case 'process':
@@ -624,7 +623,7 @@ export default defineComponent({
         });
         result.value = processed;
       } catch (error) {
-        result.value = `Error: ${error.message}`;
+        result.value = `Error: ${error instanceof Error ? error.message : String(error)}`;
       } finally {
         isProcessing.value = false;
       }
@@ -675,7 +674,7 @@ The WebAssembly SIMD proposal (`wasm32` SIMD128) is now widely supported in majo
 
 ### No multithreading (by default)
 
-True threading in wasm requires `SharedArrayBuffer`, which is behind cross-origin isolation headers and not universally straightforward to configure. The `rayon` crate does not work out of the box in `wasm32-unknown-unknown`. For parallel workloads, consider Web Workers at the JavaScript level, passing disjoint chunks of data to separate wasm instances. Sharing data at this level is possible with shared memory objects, although it will apply the overall limit of 4MB. There exists an implementation that depends on using the nightly toolchain, that could be a potential exploration. However, it is not available for wasm64.
+True threading in wasm requires `SharedArrayBuffer`, which is behind cross-origin isolation headers and not universally straightforward to configure. The `rayon` crate does not work out of the box in `wasm32-unknown-unknown`. For parallel workloads, consider Web Workers at the JavaScript level, passing disjoint chunks of data to separate wasm instances. Sharing data at this level is possible with shared memory objects, although it will apply the overall limit of 4 GiB. There exists an implementation that depends on using the nightly toolchain, that could be a potential exploration. However, it is not available for wasm64.
 
 ### Performance expectations
 
@@ -691,7 +690,7 @@ WebAssembly can achieve 60–90 % of native performance for well-optimised, comp
 
 For computations that would benefit from GPU parallelism, [WebGPU](https://www.w3.org/TR/webgpu/) is the browser's emerging standard for general-purpose GPU computation (GPGPU). It is accessible from JavaScript and can be combined with a wasm module: the wasm code handles data preparation and result parsing, while dispatch and shader execution are managed through the WebGPU JavaScript API.
 
-From Rust, the [`wgpu`](https://crates.io/crates/wgpu) crate provides a cross-platform WebGPU abstraction that compiles to `wasm32-unknown-unknown` (targeting the browser's WebGPU backend). This requires writing WGSL shaders and managing GPU buffer lifetimes, but it opens the door to genuinely GPU-accelerated methods in the browser. WebGPU is currently supported in Chrome and (behind a flag) in Firefox; Safari support is partial. Browser compatibility should be verified before committing to a GPU-dependent architecture.
+From Rust, the [`wgpu`](https://crates.io/crates/wgpu) crate provides a cross-platform WebGPU abstraction that compiles to `wasm32-unknown-unknown` (targeting the browser's WebGPU backend). This requires writing WGSL shaders and managing GPU buffer lifetimes, but it opens the door to genuinely GPU-accelerated methods in the browser. WebGPU ships in Chromium-based browsers, and more recently in Safari and Firefox, though not yet on every platform. Browser compatibility should be verified before committing to a GPU-dependent architecture.
 
 ---
 
@@ -699,7 +698,7 @@ From Rust, the [`wgpu`](https://crates.io/crates/wgpu) crate provides a cross-pl
 
 <a name="minimum-working-example-mwe"></a>
 
-The following self-contained example computes the **GC content** of a DNA sequence entered by the user. It mirrors the structure used in this repository: a small Rust library compiled with `wasm-pack`, called from a single HTML file with plain JavaScript.
+The following self-contained example computes the **GC content** of a DNA sequence entered by the user. It mirrors the structure used in this repository: a small Rust library compiled with `wasm-pack`, called from a Web Worker driven by a Vue component. A plain-HTML variant, without Vue, closes the section.
 
 ### Project layout
 
@@ -795,7 +794,7 @@ module.exports = {
             .init(
                 (Plugin) =>
                     new Plugin({
-                        crateDirectory: path.resolve(__dirname, "../gc-wasm"),
+                        crateDirectory: path.resolve(__dirname, ".."),
                         outDir: path.resolve(__dirname, "./src/pkg"),
                         forceMode: "production",
                     })
@@ -865,7 +864,7 @@ export default defineComponent({
           
       } catch (error) {
         console.error('WASM worker error:', error);
-        result.value = `Error: ${error.message}`;
+        result.value = `Error: ${error instanceof Error ? error.message : String(error)}`;
       } finally {
         isLoading.value = false;
       }
@@ -927,10 +926,10 @@ self.onmessage = async (event) => {
     const result = wasm.gc_content(event.data.sequence);
     
     // Send result back to main thread
-    self.postMessage({ result });
+    self.postMessage({ messageId: event.data.messageId, result });
   } catch (error) {
     console.error('WASM error in worker:', error);
-    self.postMessage({ error: error.message });
+    self.postMessage({ messageId: event.data.messageId, error: error instanceof Error ? error.message : String(error) });
   }
 };
 ```
@@ -981,10 +980,89 @@ export class GCWorker {
 }
 ```
 
-### `www/index.html`
-=======
+#### The remaining files
 
-Place this file inside the `www/` directory, and serve both `www/` and `pkg/` from the same origin (e.g., with `python3 -m http.server` from the `gc-wasm/` directory, adjusting the import path accordingly, or by copying `pkg/` into `www/pkg/`).
+These are the usual Vue CLI files, as `vue create` would generate them for a TypeScript project.
+
+`src/main.ts`:
+
+```typescript
+import { createApp } from 'vue';
+import App from './App.vue';
+
+createApp(App).mount('#app');
+```
+
+`src/App.vue`:
+
+```vue
+<template>
+  <GCContent />
+</template>
+
+<script lang="ts">
+import { defineComponent } from 'vue';
+import GCContent from './components/GCContent.vue';
+
+export default defineComponent({
+  name: 'App',
+  components: { GCContent },
+});
+</script>
+```
+
+`src/shims-vue.d.ts`, so TypeScript accepts `.vue` imports:
+
+```typescript
+declare module '*.vue' {
+  import type { DefineComponent } from 'vue';
+  const component: DefineComponent<{}, {}, any>;
+  export default component;
+}
+```
+
+`public/index.html`, the page template:
+
+```html
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>GC content</title>
+</head>
+<body>
+  <div id="app"></div>
+</body>
+</html>
+```
+
+`tsconfig.json` (the `@/` paths match Vue CLI's alias; `webworker` types the worker file):
+
+```json
+{
+  "compilerOptions": {
+    "target": "esnext",
+    "module": "esnext",
+    "strict": true,
+    "jsx": "preserve",
+    "moduleResolution": "node",
+    "skipLibCheck": true,
+    "esModuleInterop": true,
+    "allowSyntheticDefaultImports": true,
+    "sourceMap": true,
+    "baseUrl": ".",
+    "types": ["webpack-env"],
+    "paths": { "@/*": ["src/*"] },
+    "lib": ["esnext", "dom", "dom.iterable", "scripthost", "webworker"]
+  },
+  "include": ["src/**/*.ts", "src/**/*.vue"],
+  "exclude": ["node_modules"]
+}
+```
+
+### Without Vue: a single `index.html`
+
+As an alternative to the Vue front end, a single HTML file can call the module directly. Build the crate with `wasm-pack build --target web` from `gc-wasm/` (a `web` package exports the `init` this file imports, into `gc-wasm/pkg/`), save the file as `www/index.html`, serve `gc-wasm/` (for example, with `python3 -m http.server`), and open `/www/index.html`.
 
 ```html
 <!DOCTYPE html>
@@ -1057,7 +1135,7 @@ npm run serve
 # Open this URL in your browser
 ```
 
-> **Note**: The Vue CLI development server handles all the necessary configuration for WASM module loading. Unlike the Python HTTP server approach, it provides hot module replacement, proper asset handling, and automatic reloading during development.
+> **Note**: The Vue CLI development server handles all the necessary configuration for WASM module loading. Unlike the Python HTTP server approach, it handles assets for you and reloads on changes. sparrowhawk reloads the whole page (`liveReload: true`, `hot: false`), since hot replacement doesn't carry workers or wasm instances across; a crate is rebuilt only when its own `src/` or `Cargo.toml` changes.
 
 ### Building for production
 
@@ -1078,14 +1156,15 @@ npm run build
   "private": true,
   "scripts": {
     "serve": "vue-cli-service serve",
-    "build": "vue-cli-service build",
-    "lint": "vue-cli-service lint"
+    "build": "vue-cli-service build"
   },
   "dependencies": {
     "vue": "^3.2.13",
     "core-js": "^3.8.3"
   },
   "devDependencies": {
+    "@types/webpack-env": "^1.18.0",
+    "@vue/cli-plugin-typescript": "^5.0.0",
     "@vue/cli-service": "^5.0.0",
     "@wasm-tool/wasm-pack-plugin": "^1.0.0",
     "typescript": "^4.5.0",

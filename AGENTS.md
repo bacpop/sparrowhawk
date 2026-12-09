@@ -61,8 +61,9 @@ Requires:
 - `wasm-pack` **0.15.0**, the version every workflow pins. Older ones — such as
   the 0.9.1 that `jetli/wasm-pack-action` falls back to when left unpinned — fail
   on the assembler and ska with "Only 1 table definition allowed in MVP";
-- for the optional wasm64 packages only: nightly Rust with `rust-src`, and
-  Python 3.9+ (see *wasm64*).
+- for the optional wasm64 packages: nightly Rust with `rust-src` (see *wasm64*);
+- Python 3.9+, for `scripts/build_wasm64.py` and for `npm run test:wasm`, whose
+  `scripts/test_wasm.py` imports it.
 
 ### Two facts that will otherwise cost you an hour
 
@@ -104,13 +105,15 @@ this repository; the branch is only what `git submodule update --remote` follows
 |---|---|---|
 | `sparrowhawk-asm` | `bacpop/sparrowhawk-asm` | `master` |
 | `ska.rust` | `bacpop/ska.rust` | `master` |
-| `sketchlib.rust` | `bacpop/sketchlib.rust` | `sparrowhawk-dev` |
+| `sketchlib.rust` | `bacpop/sketchlib.rust` | `main` |
 | `sparrowhawk-amr` | `bacpop/sparrowhawk-amr` | `master` |
 | `mandrake` | `bacpop/mandrake.rust` | `main`, with a nested `sketchlib.rust` submodule |
 
 **In-tree bridge crates**, which wrap an upstream library for the browser:
 `deacon-bridge`, `orphos-bridge` and `esm-bridge`. The first two depend on
-upstream by git branch, pinned in practice by their committed `Cargo.lock`.
+their library by git branch (`deacon` on `bede/deacon`'s `wasm1`, `orphos-core`
+on the fork `vrbouza/orphos`'s `victordev`), pinned in practice by their
+committed `Cargo.lock`.
 `esm-bridge` also carries `build.rs`, `model/`, `scripts/` and `tests/`.
 
 ### `www/src/`
@@ -165,7 +168,10 @@ The one UI library is `reka-ui`, which the `ui/` primitives wrap. `react` and
 `react-dom` are there for the two React components the pages mount:
 `taxonium-component` (the alignment tree, `TaxoniumTree.vue`) and JBrowse
 (`@jbrowse/react-app2`, the Gene calling genome viewer,
-`components/gene-calling/GeneCallingGenomeViewer.ts`).
+`components/gene-calling/GeneCallingGenomeViewer.ts`). JBrowse's plugins import
+two packages they don't declare, `pako` and `buffer` (the latter through `crc`),
+so `package.json` lists both directly; `@jbrowse/core` is direct too, for the
+viewer's own plugin class.
 
 ### The page layout every tool follows
 
@@ -193,7 +199,8 @@ From `TaxonomicIDPage.vue` — copy this shape rather than inventing one:
   `w-3.5 h-3.5 text-gray-400 cursor-help`, wrapped in `Tooltip`/`TooltipTrigger`
   (`as-child`) / `TooltipContent` with `<p class="max-w-xs">`.
 - Sliders pair `VueSlider class="flex-grow"` with a `w-[40px]` readout box.
-- Each help collapsible has `Overview` and `Parameters` tabs.
+- Each help collapsible has `Overview` and `Parameters` tabs (Transmission's has
+  Overview and Inputs).
 
 The app shell in `App.vue` is the shadcn `Sidebar` family
 (`SidebarProvider` → `Sidebar` → `SidebarMenu`), with the main content in a
@@ -210,15 +217,20 @@ Every crate exposes a **stateful handle**: a `#[wasm_bindgen] pub struct`
 constructed once, mutated by work methods, drained by getters. Beyond that, the
 styles differ, and the split is simply older code versus newer code:
 
-- **Older**: `sparrowhawk-asm`, `sketchlib.rust`, `orphos-bridge`, and most of
-  `ska.rust`. They take a `web_sys::File`, return JSON strings built with the
-  `json` crate, and `panic!` on bad input (shown through
-  `console_error_panic_hook`).
-- **Newer**: `sparrowhawk-amr`, `deacon-bridge`, `esm-bridge`, `mandrake`, and
-  ska's newer functions. They return `Result<_, JsValue>`, and take `&[u8]`
-  (`mandrake` also takes `web_sys::File`). Outputs vary: typed arrays
-  (`esm-bridge`, `mandrake`), small JS objects (`deacon-bridge`'s `stats()`), or
-  JSON strings (`sparrowhawk-amr`).
+- **Older**: `sketchlib.rust` and `orphos-bridge`. They take a `web_sys::File`,
+  return JSON strings built with the `json` crate, and `panic!` on bad input
+  (shown through `console_error_panic_hook`).
+- **In between**: `sparrowhawk-asm` and `ska.rust`. They still take
+  `web_sys::File` and return JSON strings built with the `json` crate, but most
+  methods return `Result`: `Result<_, JsError>` in the assembler,
+  `Result<_, JsValue>` in ska, which still `panic!`s in places (k ≥ 64, an
+  empty input file). The assembler hands its outputs over as gzipped `Vec<u8>`
+  through `take_*()`, and installs `console_error_panic_hook` only in debug builds.
+- **Newer**: `sparrowhawk-amr`, `deacon-bridge`, `esm-bridge`, and `mandrake`.
+  They return `Result<_, JsValue>` and take bytes: `&[u8]`, or `Vec<u8>` in
+  `esm-bridge`'s async methods (`mandrake` and `deacon-bridge` also take
+  `web_sys::File`). Outputs vary: typed arrays (`esm-bridge`, `mandrake`), small
+  JS objects (`deacon-bridge`'s `stats()`), or JSON strings (`sparrowhawk-amr`).
 
 **Prefer the newer style.** From `rust/sparrowhawk-amr/src/lib.rs`:
 
@@ -236,10 +248,12 @@ impl AmrDetector {
     }
 ```
 
-A real constructor, explicit errors, and `&[u8]` so large inputs can be streamed
-in chunks — `deacon-bridge`'s `push_chunk(&mut self, chunk: &[u8]) ->
-Result<Vec<u8>, JsValue>` / `finish()` pair is the model for anything that will
-not fit in memory at once.
+A real constructor and explicit errors. For inputs too large to hold, take a
+`web_sys::File` and read it as you go, as the assembler, sketchlib and
+`deacon-bridge` do: `wasm-bindgen-file-reader`'s `WebSysFile` reads it
+synchronously from the worker, and their `FastxRecords` tells gzip and
+FASTA/FASTQ from the content. `deacon-bridge`'s
+`filter(file1, file2: Option<File>)` is the model for paired reads.
 
 **No crate uses `serde-wasm-bindgen`.** For structured results, deriving
 `Serialize` with `#[serde(rename_all = "camelCase")]` and returning through
@@ -259,14 +273,19 @@ longer by a cargo feature (the commented-out `--features wasm` lines in
 pub fn init_panic_hook() { console_error_panic_hook::set_once(); }
 ```
 
-The exception is `mandrake`: its browser code needs the `wasm-sketchlib` feature
-(`vue.config.js` passes `--no-default-features --features wasm-sketchlib`).
+The exception is `mandrake`: its sketch entry points (`fromSketchFiles`,
+`fromSketch`, `sketchKmerLengths`) need the `wasm-sketchlib` feature, and its
+default features pull in native-only inputs and the CLI, so `vue.config.js`
+passes `--no-default-features --features wasm-sketchlib`.
 
 `Cargo.toml` uses the same predicate to keep native-only dependencies out, as
 `[target.'cfg(not(target_family = "wasm"))'.dependencies]`; how much each crate
 moves there varies (`sketchlib.rust` and `ska.rust` keep `rayon` and `clap` in
-the wasm build too). `deacon-bridge` and `orphos-bridge` gate nothing at all —
-they are wasm-only by construction.
+the wasm build too, and `sparrowhawk-asm` and `mandrake` keep `rayon`).
+`deacon-bridge` and `orphos-bridge` gate nothing at all: `deacon-bridge` is
+wasm-only by construction (CI checks and lints it only for
+`wasm32-unknown-unknown`), while `orphos-bridge` compiles unchanged on both
+targets, so CI lints and tests it natively.
 
 **Each crate has its own `.cargo/config.toml`** adding `+simd128` for
 `wasm32-unknown-unknown`; `orphos-bridge` and `esm-bridge` also raise the stack
@@ -275,9 +294,11 @@ cargo runs from the crate's folder, as the wasm-pack plugin and `test_wasm.py`
 do. The wasm64 build does not read them (see *wasm64*).
 
 `ska.rust` keeps its whole browser API in `src/wasm/` (`SkaData` in `ska_data.rs`,
-`AlignData` in `align_data.rs`), gated where the module is declared. The parts there with
-no browser types are gated `any(target_family = "wasm", test)`, so native `cargo test`
-covers them.
+`AlignData` in `align_data.rs`). The module is declared under
+`any(target_family = "wasm", test)`; inside `src/wasm/mod.rs`, each submodule
+that uses browser types is gated on `target_family = "wasm"`, and the rest are
+not, so native `cargo test` covers them. `sketchlib.rust` follows the same layout
+(`SketchlibData` in `src/wasm/sketchlib_data.rs`; `lib.rs:165-166`, `src/wasm/mod.rs:4-9`).
 
 ### Progress reporting
 
@@ -295,6 +316,7 @@ and calling it from inside the worker:
 The assembler's version, with a no-op twin so native code can call it too:
 
 ```rust
+#[cfg(target_family = "wasm")]
 #[wasm_bindgen]
 extern "C" {
     #[wasm_bindgen(js_name = postMessage)]
@@ -321,11 +343,11 @@ longer than a second or two**, and call a count field `completed`, not `done`
 
 ### Logging
 
-`sparrowhawk-asm` and `ska.rust` log only through the `log` crate. In wasm, one `log::Log`
-sends each record to `console.error`, `console.warn` or `console.log` by level
-(`src/utils/logging.rs` in the assembler, `src/wasm/logging.rs` in ska), so the same
-`log::info!` lines work in the CLI and in the browser. `sketchlib.rust` still has its own
-`logw()` around `console.log`. Use the `log` crate in new code.
+`sparrowhawk-asm`, `ska.rust`, and `sketchlib.rust` log only through the `log` crate. In
+wasm, one `log::Log` sends each record to `console.error`, `console.warn` or `console.log`
+by level (`src/utils/logging.rs` in the assembler, `src/wasm/logging.rs` in ska and
+sketchlib), so the same `log::info!` lines work in the CLI and in the browser. Use the
+`log` crate in new code.
 
 ---
 
@@ -414,6 +436,10 @@ subdirectory. Workers go through `worker-loader` (matching both `.js` and `.ts`,
 with `ts-loader` in `transpileOnly` mode), named
 `js/[name].[contenthash].worker.js` so that a worker's wasm32 and wasm64
 variants do not collide; `experiments.asyncWebAssembly` is on.
+`transpileDependencies: true` makes Babel compile `node_modules` too, so
+`babel.config.js` adds `@babel/plugin-transform-private-methods` to Vue's preset:
+JBrowse's dependencies use `#private` methods, which the preset's
+class-properties plugin otherwise rejects.
 
 ### CI and deploys
 
@@ -432,12 +458,14 @@ recursively.
 - **`tests/wasm/`**: one Node 24 script per crate (`<tool>.mjs`). It loads the
   crate's web-target wasm package through `browser.mjs` (which stands in for
   `File`, `FileReaderSync` and `postMessage`), replays the worker's calls, and
-  compares deterministic outputs with `golden/<tool>-<target>.json`. Inputs are
-  committed in `tests/wasm/data/`. Run it with `npm run test:wasm`
+  compares deterministic outputs with `golden/<tool>-<target>.json`. Inputs come
+  from the crates' own test fixtures (`rust/*/tests/…`), the site's assets in
+  `www/public/`, and `tests/wasm/data/` for the rest. Run it with `npm run test:wasm`
   (`-- --only <module>`, `--no-build`, `--update-golden`); `tests/wasm/README.md`
   explains it. Host depletion is not covered.
-- **Rust unit tests** in the in-tree bridges; `esm-bridge`'s `tests/fidelity.rs`
-  needs a GPU and is ignored by default.
+- **Rust tests** in `orphos-bridge` and `esm-bridge` (`deacon-bridge` has none); in
+  `esm-bridge`'s `tests/fidelity.rs`, the three GPU tests are `#[ignore = "requires a GPU"]`,
+  and the rest run on the CPU.
 - **No front-end tests**: no jest, vitest or `*.spec.*` in `www/`. Back any claim
   about the interface with something you ran yourself.
 
@@ -489,9 +517,9 @@ lifts the 4 GB ceiling to 16 GiB:
 
 `docs/` is an mdBook (`docs/src/SUMMARY.md`):
 
-- **Methods** — user-facing pages for assembly, mapping, alignment, clustering,
-  taxonomic ID, gene calling and host depletion. AMR detection, protein
-  embeddings and transmission have none yet.
+- **Methods** — user-facing pages for assembly, mapping, alignment,
+  transmission, clustering, taxonomic ID, gene calling, host depletion, AMR
+  detection, and protein embeddings.
 - **Developer guide** — `wasm_guide.md`, covering targets (with a note on
   wasm64), toolchain, designing the Rust interface, `#[wasm_bindgen]`, passing
   data across the boundary, conditional compilation, `vue.config.js` wiring, the
@@ -503,15 +531,16 @@ lifts the 4 GB ceiling to 16 GiB:
 ## Constraints worth knowing
 
 - **4 GB memory ceiling** on wasm32: every crate except the two wasm64 ones, and
-  those too when they fall back. Large inputs need chunking or streaming;
-  `deacon-bridge`'s `push_chunk` is the pattern.
+  those too when they fall back. Large inputs need streaming: read them from the
+  `web_sys::File` as you go, as `deacon-bridge`'s `filter` does.
 - **No filesystem, no threads by default, limited SIMD** — see the guide's
   "Limitations" section.
 - Crates that assume `std::fs`, spawn threads, or link C libraries generally will
   not compile to wasm without a bridge crate in between.
 - **Large data files** (the AMR index, the ESM weights, the taxonomic-ID index)
-  are committed in `www/public/` and loaded from the site root through
-  `platform/files.ts`.
+  are committed in `www/public/` and loaded from the site root: the ESM weights
+  and the taxonomic-ID index through `platform/files.ts` (`loadAssetBytes`,
+  `loadAssetBlob`), the AMR index by a plain `fetch` in `workers/amrIndex.ts`.
 - **Every `www/src/pkg*/` directory is generated by `wasm-pack` and ignored.**
   `.gitignore` uses the glob `www/src/pkg*/`; the narrower `www/src/pkg` it
   replaced covered only the assembler's output. `www/eslint.config.mjs` ignores

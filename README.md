@@ -106,7 +106,7 @@ We have created a [guide](https://sparrowhawk-docs.bacpop.org/wasm_guide) that d
 
 
 ## Installation
-Development has been done only on x86_64 GNU/Linux-based systems, and most surely will probably stay that way, although different systems have been explored with its usage via the website. To use it you will need to have [NPM](https://docs.npmjs.com/downloading-and-installing-node-js-and-npm) installed, as well as a working Rust installation (check the [official Rust website](https://rust-lang.org/tools/install/) for information on how to get it) and then download and install the required packages as follows (for example, to get the vX.Y.Z version)
+Development has been done only on x86_64 GNU/Linux-based systems, and most surely will probably stay that way, although different systems have been explored with its usage via the website. To use it you will need to have [NPM](https://docs.npmjs.com/downloading-and-installing-node-js-and-npm) installed, as well as a working Rust installation (check the [official Rust website](https://rust-lang.org/tools/install/) for information on how to get it) with the WebAssembly target (`rustup target add wasm32-unknown-unknown`) and wasm-pack 0.15.0 (`cargo install wasm-pack --version 0.15.0 --locked`; older versions fail on some crates), and then download and install the required packages as follows (for example, to get the vX.Y.Z version)
 
 ```
 git clone --branch vX.Y.Z --recurse-submodules https://github.com/bacpop/sparrowhawk.git
@@ -117,7 +117,7 @@ npm install
 It has been found that there is an issue when compiling some crates to wasm32-unknown-unknown in macOS due to the weird clang packaging there. Following [this issue](https://github.com/gyscos/zstd-rs/issues/93), it seems that installing llvm fixes it.
 
 ## Usage
-Once you have it installed, you can run the following, that will automatically compile to WebAssembly [sparrowhawk-asm](https://github.com/bacpop/sparrowhawk-asm) and run the development server locally (from the www folder!):
+Once you have it installed, you can run the following, that will automatically compile every Rust crate under `rust/` to WebAssembly and run the development server locally on http://localhost:8080 (from the www folder!). The page reloads after each change; a change to a crate rebuilds that crate first, which takes a while.
 
 ```
 npm run serve

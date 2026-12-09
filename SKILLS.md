@@ -116,9 +116,11 @@ Two things change.
 
 **Prefer a bridge crate to a fork.** Depend on upstream by git `rev` in
 `Cargo.toml`, leave it untouched, and skip submodules entirely — there is then
-nothing to keep in step. (sparrowhawk does both: its bridges depend on upstream
-by git branch, pinned by a committed `Cargo.lock`, while forks it maintains, such
-as ska and sketchlib, are submodules. A `rev` is the clearer pin.)
+nothing to keep in step. (sparrowhawk does both: its bridges depend on their
+library by git branch, pinned by a committed `Cargo.lock` (`orphos-bridge` on a
+fork, `vrbouza/orphos`), while crates maintained in their own `bacpop`
+repositories, such as ska and sketchlib, are submodules. A `rev` is the clearer
+pin.)
 
 **Check first whether upstream already compiles to wasm.** rammap already had a
 working wasm session and a demo page. The real job was not "port it" but "close
@@ -296,9 +298,12 @@ the code from a wasm64 build:
 pub fn init_panic_hook() { console_error_panic_hook::set_once(); }
 ```
 
-Keep the browser interface in a module of its own, `src/wasm/`, gated once where it is
-declared, so `lib.rs` stays the library and the CLI. Gate the parts that need no browser
-types `any(target_family = "wasm", test)`, and native `cargo test` covers them.
+Keep the browser interface in a module of its own, `src/wasm/`, so `lib.rs`
+stays the library and the CLI. Declare it under
+`#[cfg(any(target_family = "wasm", test))]`, gate each submodule that uses
+browser types on `target_family = "wasm"` inside it, and leave the rest
+ungated: native `cargo test` then covers them. (sparrowhawk's `ska.rust` and
+`sketchlib.rust` both follow this layout.)
 
 See Part III, ***Cargo.toml and `.cargo/config.toml`*** — including the trap that
 a dependency's `.cargo/config.toml` is never inherited, so SIMD flags silently
@@ -358,9 +363,10 @@ pub fn finish(&mut self)                   -> Result<Vec<u8>, JsValue> { … }
 `#[serde(rename_all = "camelCase")]` gives native JS objects mirroring your
 TypeScript interfaces one-for-one. No sparrowhawk crate does this yet, so there
 is no in-repo example to copy. Its older crates return JSON strings that JS
-re-parses, which works but is untyped on both sides; the newer ones return typed
-arrays (`Vec<f32>` arrives as a `Float32Array`) or small objects built with
-`js_sys`.
+re-parses, which works but is untyped on both sides, and so does
+`sparrowhawk-amr`, a newer one; the other newer ones return typed arrays
+(`mandrake`'s `Vec<f64>` arrives as a `Float64Array`; `esm-bridge` builds
+`js_sys::Float32Array`s) or small objects built with `js_sys`.
 
 **Optimise for speed and measure the result.** A profile of `opt-level = 3`,
 `lto = "fat"`, `strip = "debuginfo"` produced **0.37 MB** in rammap-web, against
@@ -679,6 +685,7 @@ impl AmrDetector {
 From `rust/sparrowhawk-asm/src/lib.rs`:
 
 ```rust
+#[cfg(target_family = "wasm")]
 #[wasm_bindgen]
 extern "C" {
     #[wasm_bindgen(js_name = postMessage)]
@@ -797,8 +804,9 @@ module.exports = defineConfig({
 This block is a **starting point** for a new project. It is not a copy of
 sparrowhawk's `www/vue.config.js`, which differs: `publicPath: "/"` (it loads
 assets from the site root), the default `js/` assets folder with hashed worker
-names, an `outputDir` switch for the desktop build, and one plugin per crate,
-some with `extraArgs`.
+names, an `outputDir` switch for the desktop build, one plugin per crate (some
+with `extraArgs`), and `transpileDependencies: true`, which needs a Babel plugin
+for JBrowse (see `AGENTS.md`).
 
 ## The worker, driver and pool
 
@@ -808,7 +816,8 @@ some with `extraArgs`.
 import { Depleter } from './Depleter';
 
 interface LoadIndexMessage { loadIndex: true; file: File; }
-interface FilterMessage    { filter: true; file: File; deplete: boolean; }
+interface FilterMessage    { filter: true; file: File; revReads: File | null; deplete: boolean;
+                             abs_threshold: number; rel_threshold: number; sampleName: string; }
 type WorkerMessage = LoadIndexMessage | FilterMessage | { reset: true };
 
 const ctx: Worker = self as unknown as Worker;
@@ -820,14 +829,14 @@ ctx.onmessage = (evt: MessageEvent<WorkerMessage>) => {
         depleter.loadIndex((evt.data as LoadIndexMessage).file);
     } else if ('filter' in evt.data && evt.data.filter) {
         const m = evt.data as FilterMessage;
-        depleter.filterReads(m.file, m.deplete);
+        depleter.filterReads(m.file, m.revReads, m.deplete, m.abs_threshold, m.rel_threshold, m.sampleName);
     } else if ('reset' in evt.data && evt.data.reset) {
         depleter.resetAll();
     }
 };
 ```
 
-`Depleter.ts` — the driver, importing the wasm lazily and keeping the handle:
+`Depleter.ts`, abridged: the driver, importing the wasm lazily and keeping the handle:
 
 ```ts
 import type { WasmIndex } from "@/pkg_deacon";
@@ -843,7 +852,7 @@ export class Depleter {
             const wasm = await import("@/pkg_deacon");
             const buf = await file.arrayBuffer();
             this.index = new wasm.WasmIndex(new Uint8Array(buf));
-            this.worker.postMessage({ indexLoaded: true, info: this.index.info() });
+            this.worker.postMessage({ indexLoaded: true, fileName: file.name, info: this.index.info() });
         } catch {
             this.worker.postMessage({ error: true, message: 'index' });
         }
@@ -851,9 +860,11 @@ export class Depleter {
 }
 ```
 
-sparrowhawk's drivers also time each run (`elapsedMs`) and read the instance's
-memory (`wasmMemoryBytes`, from an import of `@/pkg_<tool>/index_bg.wasm`); the
-pages show both.
+Most of sparrowhawk's drivers also time each run (`elapsedMs`) and read the
+instance's memory (`wasmMemoryBytes`, from an import of
+`@/pkg_<tool>/index_bg.wasm`, or from `loadWasmPackage()`'s result where a
+wasm64 build exists); for the pooled tabs, the batch time is measured on the
+main thread in `store/actions.ts`.
 
 The pool, from `www/src/store/actions.ts`:
 
