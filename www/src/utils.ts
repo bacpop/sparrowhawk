@@ -44,6 +44,7 @@ export const emptyState = (): RootState => ({
         mapping_vcf: "",
         alignResults: {},
         ref: [],
+        mappingError: null,
         error: null,
         clusterResults: null,
         transmissionGraph: null,
@@ -107,7 +108,9 @@ export const emptyState = (): RootState => ({
 
     workerState: {
         worker: null,
-        worker_ska: null,
+        worker_ska_mapping: null,
+        worker_ska_alignment: null,
+        worker_ska_transmission: null,
         worker_deacon: null,
         workers_sketchlib: [],
         workers_orphos: [],

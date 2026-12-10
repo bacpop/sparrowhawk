@@ -225,7 +225,7 @@ export default defineComponent({
     ]);
 
     onMounted(() => {
-      if (!store.state.workerState.worker_ska) spawnSkaWorker();
+      if (!store.state.workerState.worker_ska_transmission) spawnSkaWorker("transmission");
     });
     const { transmissionStandalone } = useState(["transmissionStandalone"]) as any;
 

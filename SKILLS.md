@@ -1008,6 +1008,9 @@ map of the repository.
       results and their reset; the run action, and the action that starts the
       worker (`spawn<Tool>Worker`, or for a pool `init<Tool>Workers`, modelled
       on `initSketchlibWorkers`); getters if the page needs derived values.
+      Add the tab's entry to `Uploads` (`types.ts`) and bind the page's file
+      list with `useUploads()`; its Clear action replaces the worker when a run
+      is in progress, as `resetAllResults_sketchlib` does.
 - [ ] **Page** in `www/src/components/pages/<Tool>Page.vue` (Part III, *The
       page*), and a help collapsible in `www/src/components/help/`.
 - [ ] **Navigation in `www/src/App.vue`.** Import and register the page and its

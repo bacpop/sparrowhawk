@@ -137,6 +137,7 @@ export const getters: GetterTree<RootState, RootState> = {
 
     // SKA errors
     skaError(state: RootState)       { return state.allResults_ska.error; },
+    skaMappingError(state: RootState) { return state.allResults_ska.mappingError; },
     // SKETCHLIB errors
     sketchlibError(state: RootState) { return state.allResults_sketchlib.error; },
     // ORPHOS errors

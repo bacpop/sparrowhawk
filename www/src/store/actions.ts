@@ -18,6 +18,7 @@ import {
     getFilesToProcess,
     sampleNameOf,
 } from "@/utils";
+import type { SkaRole } from "@/types";
 import {listGpuAdapters as probeGpuAdapters} from "@/platform/gpu";
 import type { BinaryFileSink } from "@/platform/files";
 
@@ -38,10 +39,14 @@ let geneCallingStart = 0;
 let alignmentRunCounter = 0;
 let skaRequestCounter = 0;
 
-function skaBusy(state: RootState): boolean {
+// Mapping, Alignment and Transmission have a ska worker each, so each checks only its own work.
+function mappingBusy(state: RootState): boolean {
+    return state.processingState.isIndexingRef || state.processingState.isMapping;
+}
+
+function alignmentBusy(state: RootState): boolean {
     const p = state.processingState;
-    return p.isAligning || p.isObtainingAlignment || p.isClustering ||
-        p.isTransmissionStandaloneClustering || p.isIndexingRef || p.isMapping;
+    return p.isAligning || p.isObtainingAlignment || p.isClustering;
 }
 
 interface AlignmentSamplePlan {
@@ -309,13 +314,13 @@ export default {
         commit("SET_WORKER", worker);
     },
 
-    /** Start the ska worker, which Mapping, Alignment and Transmission share. */
-    async spawnSkaWorker(context: ActionContext<RootState, RootState>) {
+    /** Start one tab's ska worker: Mapping, Alignment and Transmission each have their own. */
+    async spawnSkaWorker(context: ActionContext<RootState, RootState>, role: SkaRole) {
         const {commit, state} = context;
-        retireWorker(state.workerState.worker_ska);
+        retireWorker(state.workerState[`worker_ska_${role}`]);
         const worker = new WorkerMapper();
         observeWasmRuntime(worker, (notice) => commit("recordWasmRuntimeStatus", notice));
-        commit("SET_WORKER_SKA", worker);
+        commit("SET_WORKER_SKA", { role, worker });
     },
 
     /** Start the Deacon worker; its wasm module is imported only when an index is loaded. */
@@ -350,16 +355,16 @@ export default {
         qual_filter: number
     }) {
         const {commit, state} = context;
-        if (state.processingState.isAligning || state.processingState.isObtainingAlignment ||
-            state.processingState.isClustering || state.processingState.isTransmissionStandaloneClustering) return;
+        if (mappingBusy(state)) return;
         console.log("Ref file uploaded, k = " + payload.k)
 
         // Set indexing state
         commit("setIndexingRefState", true);
 
         payload.acceptFiles.forEach((file: File) => {
-            if (state.workerState.worker_ska) {
-                state.workerState.worker_ska.postMessage({
+            const worker = state.workerState.worker_ska_mapping;
+            if (worker) {
+                worker.postMessage({
                     ref: true, 
                     file, 
                     k: payload.k, 
@@ -370,7 +375,7 @@ export default {
                     min_qual: payload.min_qual,
                     qual_filter: payload.qual_filter
                 });
-                state.workerState.worker_ska.onmessage = (messageData) => {
+                worker.onmessage = (messageData) => {
                     if (!messageData.data?.ref) return;
                     // Clear indexing state
                     commit("setIndexingRefState", false);
@@ -390,15 +395,14 @@ export default {
         qual_filter: number
     }) {
         const {commit, state} = context;
-        if (state.processingState.isAligning || state.processingState.isObtainingAlignment ||
-            state.processingState.isClustering || state.processingState.isTransmissionStandaloneClustering) return;
         console.log("Query files uploaded mapping")
 
         // Set mapping state
         commit("setMappingState", true);
         // The worker pairs and names the samples, and announces them before mapping.
-        if (state.workerState.worker_ska) {
-            state.workerState.worker_ska.postMessage({
+        const worker = state.workerState.worker_ska_mapping;
+        if (worker) {
+            worker.postMessage({
                 map: true,
                 files: payload.acceptFiles,
                 proportion_reads: payload.proportion_reads,
@@ -406,8 +410,7 @@ export default {
                 min_qual: payload.min_qual,
                 qual_filter: payload.qual_filter
             });
-            state.workerState.worker_ska.onmessage = (message) => {
-                if (message.data.alignmentError || message.data.clusterError || message.data.alignmentDownloadError) return;
+            worker.onmessage = (message) => {
                 if (message.data.mapPlan) {
                     for (const name of message.data.names) {
                         commit("addMappingFile", name);
@@ -446,7 +449,7 @@ export default {
 
         // Check first if the previous alignment has failed or it's done.
         const previous = state.allResults_ska.alignResults[0];
-        if (skaBusy(state) || previous?.alignmentFrozen || previous?.invalidated) {
+        if (alignmentBusy(state) || previous?.alignmentFrozen || previous?.invalidated) {
             commit("setSkaAlignError", "This dataset is busy or closed to additions. Clear results to start another.");
             return { success: false, invalidated: false };
         }
@@ -462,7 +465,7 @@ export default {
         commit("clearAlignmentLog");
 
         // Get the aggregator worker
-        const aggregator = state.workerState.worker_ska;
+        const aggregator = state.workerState.worker_ska_alignment;
         if (!aggregator) {
             commit("setAligningState", false);
             commit("setSkaAlignError", "worker_unavailable");
@@ -795,12 +798,12 @@ export default {
     ): Promise<void> {
         const { state, commit } = context;
         const result = state.allResults_ska.alignResults[0];
-        const worker = state.workerState.worker_ska;
+        const worker = state.workerState.worker_ska_alignment;
 
         const abortSink = async (reason: string) => {
             try { await payload.sink.abort(reason); } catch { /* the sink may already be closed */ }
         };
-        if (skaBusy(state)) {
+        if (alignmentBusy(state)) {
             await abortSink("Wait for the current SKA operation to finish.");
             throw new Error("Wait for the current SKA operation to finish.");
         }
@@ -865,8 +868,8 @@ export default {
     ): Promise<Blob> {
         const { state, commit } = context;
         const result = state.allResults_ska.alignResults[0];
-        const worker = state.workerState.worker_ska;
-        if (skaBusy(state)) throw new Error("Wait for the current SKA operation to finish.");
+        const worker = state.workerState.worker_ska_alignment;
+        if (alignmentBusy(state)) throw new Error("Wait for the current SKA operation to finish.");
         if (!worker || !result?.aligned || !result.alignmentAvailable) throw new Error("No alignment is available for download.");
         if (!Number.isInteger(payload.samplesPerPart) || payload.samplesPerPart < 1) throw new Error("Invalid alignment part size.");
 
@@ -915,8 +918,9 @@ export default {
 
     async processCluster(context: ActionContext<RootState, RootState>, payload: { snp_threshold: number }) {
         const { commit, state } = context;
-        if (skaBusy(state)) return;
-        const worker = state.workerState.worker_ska;
+        if (alignmentBusy(state)) return;
+        // The alignment's own worker: clustering reads the alignment it holds.
+        const worker = state.workerState.worker_ska_alignment;
         const result = state.allResults_ska.alignResults[0];
         if (!worker || !result?.aligned) { commit("setSkaClusterError", "No completed alignment dataset is available."); return; }
         const requestId = ++skaRequestCounter;
@@ -946,8 +950,8 @@ export default {
 
     async processTransmissionStandaloneCluster(context: ActionContext<RootState, RootState>, payload: { file: File, snp_threshold: number }) {
         const { commit, state } = context;
-        if (skaBusy(state)) { commit("setTransmissionStandaloneError", "Wait for the current SKA operation to finish."); return; }
-        const worker = state.workerState.worker_ska;
+        if (state.processingState.isTransmissionStandaloneClustering) { commit("setTransmissionStandaloneError", "Wait for the current clustering to finish."); return; }
+        const worker = state.workerState.worker_ska_transmission;
         if (!worker) { commit("setTransmissionStandaloneError", "worker_unavailable"); return; }
         const requestId = ++skaRequestCounter;
         commit("setTransmissionStandaloneClusteringState", true);
@@ -988,10 +992,14 @@ export default {
         commit("resetTransmissionStandaloneResults");
     },
 
-    async resetAllResults_ska(context: ActionContext<RootState, RootState>) {
-        const {commit, state} = context;
-        if (skaBusy(state)) return;
-        commit("resetAllResults_ska");
+    async resetMappingResults(context: ActionContext<RootState, RootState>) {
+        if (mappingBusy(context.state)) return;
+        context.commit("resetMappingResults");
+    },
+
+    async resetAlignmentResults(context: ActionContext<RootState, RootState>) {
+        if (alignmentBusy(context.state)) return;
+        context.commit("resetAlignmentResults");
     },
 
     async identifyFiles(context: ActionContext<RootState, RootState>, payload: { acceptFiles: Array<File>, proportion_reads: number, min_count: number, min_qual: number }) {

@@ -36,7 +36,7 @@
                          :min="5"
                          :max="63"
                          :interval="2"
-                         :disabled="refProcessed || hasAlignmentResults || isProcessingAny"
+                         :disabled="settingsLocked || isProcessingAny"
               />
               <span class="block w-[40px] text-center border border-gray-300 rounded-md text-sm">
                 {{ k }}
@@ -180,7 +180,7 @@
           </div>
 
           <div class="flex flex-row items-center w-full gap-2">
-            <input id="rc" type="checkbox" v-model="rc" :disabled="refProcessed || hasAlignmentResults || isProcessingAny"/>
+            <input id="rc" type="checkbox" v-model="rc" :disabled="settingsLocked || isProcessingAny"/>
             <Tooltip>
               <TooltipTrigger as-child>
                 <Info class="w-3.5 h-3.5 text-gray-400 cursor-help" />
@@ -195,7 +195,7 @@
           </div>
 
           <div class="flex flex-row items-center w-full gap-2" v-if="tabName=='Mapping'">
-            <input id="ambig_mask" type="checkbox" v-model="ambig_mask" :disabled="refProcessed || hasAlignmentResults || isProcessingAny"/>
+            <input id="ambig_mask" type="checkbox" v-model="ambig_mask" :disabled="refProcessed || isProcessingAny"/>
             <Tooltip>
               <TooltipTrigger as-child>
                 <Info class="w-3.5 h-3.5 text-gray-400 cursor-help" />
@@ -210,7 +210,7 @@
           </div>
 
           <div class="flex flex-row items-center w-full gap-2" v-if="tabName=='Mapping'">
-            <input id="repeat_mask" type="checkbox" v-model="repeat_mask" :disabled="refProcessed || hasAlignmentResults || isProcessingAny"/>
+            <input id="repeat_mask" type="checkbox" v-model="repeat_mask" :disabled="refProcessed || isProcessingAny"/>
             <Tooltip>
               <TooltipTrigger as-child>
                 <Info class="w-3.5 h-3.5 text-gray-400 cursor-help" />
@@ -316,7 +316,7 @@
           Error during processing — most likely a memory issue. Try with fewer or smaller files.
         </template>
         <template v-else>
-          Alignment failed: {{ skaError }}
+          {{ tabName === 'Mapping' ? 'Mapping failed' : 'Alignment failed' }}: {{ skaError }}
         </template>
       </div>
 
@@ -536,7 +536,7 @@ import {
   getMaxAlignmentExtractionWorkers,
 } from "@/utils";
 import { parseTransmissionMetadataCsv } from "@/utils/transmissionMetadata";
-import type { AlignmentLogEntry, AlignmentProgress, AlignmentStage, MappingUpload } from "@/types";
+import type { AlignmentLogEntry, AlignmentProgress, AlignmentStage, MappingUpload, SkaRole } from "@/types";
 
 export default defineComponent({
   name: "MappingAlignmentPage",
@@ -572,8 +572,10 @@ export default defineComponent({
     MetadataDropzone,
     TransmissionClusterResults,
   },
-  setup() {
+  setup(props) {
     const store = useStore();
+    // Mapping and Alignment share this page, but each has its own ska worker.
+    const skaRole: SkaRole = props.tabName === "Mapping" ? "mapping" : "alignment";
     const clusterResultsPanel = ref<InstanceType<typeof TransmissionClusterResults> | null>(null);
     const isDownloadingClusters = ref(false);
 
@@ -581,7 +583,10 @@ export default defineComponent({
       await clusterResultsPanel.value?.downloadClustersTSV();
     }
 
-    const k: Ref<number> = ref(31);
+    // On Alignment, k and reverse complement start from the existing dataset: its controls are
+    // locked, and after a tab switch the defaults would reject every new sample.
+    const dataset = skaRole === "alignment" ? store.state.allResults_ska.alignResults[0] : undefined;
+    const k: Ref<number> = ref(dataset?.aligned ? dataset.k : 31);
     const min_qual: Ref<number> = ref(20);
     const min_count: Ref<number> = ref(5);
     const minCountManuallySet: Ref<boolean> = ref(false);
@@ -589,7 +594,7 @@ export default defineComponent({
     const maxExtractionWorkers = getMaxAlignmentExtractionWorkers();
     const alignmentWorkers: Ref<number> = ref(Math.min(2, maxExtractionWorkers));
     const qual_filter: Ref<number> = ref(2);
-    const rc: Ref<boolean> = ref(true);
+    const rc: Ref<boolean> = ref(dataset?.aligned ? dataset.rc : true);
     const ambig_mask: Ref<boolean> = ref(false);
     const repeat_mask: Ref<boolean> = ref(false);
     const enableClustering: Ref<boolean> = ref(false);
@@ -607,12 +612,13 @@ export default defineComponent({
       processQueryMap,
       processQueryAlign,
       processCluster,
-      resetAllResults_ska,
+      resetMappingResults,
+      resetAlignmentResults,
       spawnSkaWorker
-    } = useActions(["processRef", "processQueryMap", "processQueryAlign", "processCluster", "resetAllResults_ska", "spawnSkaWorker"]);
+    } = useActions(["processRef", "processQueryMap", "processQueryAlign", "processCluster", "resetMappingResults", "resetAlignmentResults", "spawnSkaWorker"]);
 
     onMounted(() => {
-      if (!store.state.workerState.worker_ska) spawnSkaWorker();
+      if (!store.state.workerState[`worker_ska_${skaRole}`]) spawnSkaWorker(skaRole);
     });
     const { allResults_ska } = useState(["allResults_ska"]) as any;
 
@@ -669,8 +675,8 @@ export default defineComponent({
     async function onDropQueryAlign(acceptFiles: File[]): Promise<void> {
       const p = store.state.processingState;
       const dataset = store.state.allResults_ska.alignResults[0];
-      if (p.isAligning || p.isObtainingAlignment || p.isClustering || p.isTransmissionStandaloneClustering ||
-          p.isIndexingRef || p.isMapping || dataset?.alignmentFrozen || dataset?.invalidated) return;
+      if (p.isAligning || p.isObtainingAlignment || p.isClustering ||
+          dataset?.alignmentFrozen || dataset?.invalidated) return;
       const previousFiles = [...uploadedAlignmentFiles.value];
       setMinCountDefaultForFiles(acceptFiles);
       const newNames = acceptFiles.map(f => f.name);
@@ -710,11 +716,16 @@ export default defineComponent({
       metadataError.value = message;
     }
 
+    // Clears this tab only: the other one keeps its worker and results.
     function resetAll(): void {
+      if (skaRole === "mapping") {
+        if (store.getters.isIndexingRef || store.getters.isMapping) return;
+        uploadedFiles.value = [];
+        resetMappingResults();
+        return;
+      }
       const p = store.state.processingState;
-      if (p.isAligning || p.isObtainingAlignment || p.isIndexingRef || p.isMapping ||
-          p.isClustering || p.isTransmissionStandaloneClustering) return;
-      uploadedFiles.value = [];
+      if (p.isAligning || p.isObtainingAlignment || p.isClustering) return;
       uploadedAlignmentFiles.value = [];
       enableClustering.value = false;
       snp_threshold.value = 20;
@@ -722,7 +733,7 @@ export default defineComponent({
       metadataError.value = null;
       metadataFileName.value = null;
       enableLocationMatching.value = false;
-      resetAllResults_ska();
+      resetAlignmentResults();
     }
 
     const {
@@ -789,7 +800,7 @@ export default defineComponent({
       return this.isProcessingAny || this.isClustering;
     },
     skaError(): string | null {
-      return this.store.getters.skaError;
+      return this.tabName === "Mapping" ? this.store.getters.skaMappingError : this.store.getters.skaError;
     },
     refProcessed(): boolean {
       return this.store.getters.refProcessed;
@@ -816,8 +827,15 @@ export default defineComponent({
       return this.store.getters.alignmentLog;
     },
     isProcessingAny(): boolean {
-      return this.store.getters.isIndexingRef || this.store.getters.isMapping || this.store.getters.isAligning ||
-        this.store.getters.isObtainingAlignment || this.store.getters.isClustering || this.store.getters.isTransmissionStandaloneClustering;
+      // This tab's own work: Mapping, Alignment and Transmission no longer share a worker.
+      const g = this.store.getters;
+      return this.tabName === "Mapping"
+        ? g.isIndexingRef || g.isMapping
+        : g.isAligning || g.isObtainingAlignment || g.isClustering;
+    },
+    /** k and reverse complement are fixed by the reference (Mapping) or the dataset (Alignment). */
+    settingsLocked(): boolean {
+      return this.tabName === "Mapping" ? this.refProcessed : this.hasAlignmentResults;
     },
     isClustering(): boolean {
       return this.store.getters.isClustering;

@@ -2,7 +2,7 @@ import {RootState} from "@/store/state";
 import type { TreeResult, TransmissionStandaloneResults, WasmRuntimeNotice } from "@/types";
 import { retainWasmRuntimeStatus } from "@/wasm/runtime";
 import type { Alignment, AlignmentProgress, AlignmentStage, AlignmentStageStatus } from "@/types";
-import {GeneCallResult, DepletionResult, AmrDetectionResult, Dict, TransmissionGraphData, ProteinEmbeddingResult, EsmRetry, GpuAdapterInfo, Uploads} from "@/types";
+import {GeneCallResult, DepletionResult, AmrDetectionResult, Dict, TransmissionGraphData, ProteinEmbeddingResult, EsmRetry, GpuAdapterInfo, Uploads, SkaRole} from "@/types";
 
 export default {
     recordWasmRuntimeStatus(state: RootState, notice: WasmRuntimeNotice) {
@@ -114,8 +114,8 @@ export default {
     SET_WORKER(state: RootState, worker: Worker | null) {
         state.workerState.worker = worker;
     },
-    SET_WORKER_SKA(state: RootState, worker: Worker | null) {
-        state.workerState.worker_ska = worker;
+    SET_WORKER_SKA(state: RootState, input: { role: SkaRole, worker: Worker | null }) {
+        state.workerState[`worker_ska_${input.role}`] = input.worker;
     },
     SET_WORKERS_SKETCHLIB(state: RootState, workers: Worker[]) {
         state.workerState.workers_sketchlib = workers;
@@ -313,7 +313,7 @@ export default {
         const result = state.allResults_ska.alignResults[0];
         if (result) result.alignmentDownloadError = message;
     },
-    setSkaMappingError(state: RootState, msg: string) { state.allResults_ska.error = msg; },
+    setSkaMappingError(state: RootState, msg: string) { state.allResults_ska.mappingError = msg; },
     setSkaAlignError(state: RootState, msg: string)   { state.allResults_ska.error = msg; },
 
     setClusteringState(state: RootState, isClustering: boolean) {
@@ -361,24 +361,25 @@ export default {
         };
     },
 
-    resetAllResults_ska(state: RootState) {
+    // Mapping and Alignment have a worker each, so each Clear empties its own tab only.
+    resetMappingResults(state: RootState) {
         state.refSet = null;
-        state.allResults_ska = {
-            mapResults: {},
-            mapping_vcf: "",
-            alignResults: {},
-            ref: [],
-            error: null,
-            clusterResults: null,
-            transmissionGraph: null,
-        };
+        state.allResults_ska.mapResults = {};
+        state.allResults_ska.mapping_vcf = "";
+        state.allResults_ska.ref = [];
+        state.allResults_ska.mappingError = null;
+        state.workerState.worker_ska_mapping?.postMessage({reset: true});
+    },
+
+    resetAlignmentResults(state: RootState) {
+        state.allResults_ska.alignResults = {};
+        state.allResults_ska.error = null;
+        state.allResults_ska.clusterResults = null;
+        state.allResults_ska.transmissionGraph = null;
         state.processingState.isAligning = false;
         state.processingState.isObtainingAlignment = false;
         state.processingState.alignmentLog = [];
-
-        if (state.workerState.worker_ska) {
-            state.workerState.worker_ska.postMessage({reset: true});
-        }
+        state.workerState.worker_ska_alignment?.postMessage({reset: true});
     },
 
     // SKETCHLIB

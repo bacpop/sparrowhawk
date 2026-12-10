@@ -10,13 +10,19 @@ export interface WasmRuntimeNotice {
 
 export interface WorkerState {
     worker: Worker | null;
-    worker_ska: Worker | null;
+    /** One ska worker per tab: they share no state, so each runs, fails, and is cleared alone. */
+    worker_ska_mapping: Worker | null;
+    worker_ska_alignment: Worker | null;
+    worker_ska_transmission: Worker | null;
     worker_deacon: Worker | null;
     workers_sketchlib: Worker[];
     workers_orphos: Worker[];
     workers_amr: Worker[];
     workers_esm: Worker[];
 }
+
+/** Which tab a ska worker serves. */
+export type SkaRole = "mapping" | "alignment" | "transmission";
 
 export interface MappingUpload {
     name: string;
@@ -111,6 +117,7 @@ export interface AllResultsSka {
     mapResults: Dict<IsolateMapping>
     mapping_vcf: string
     ref: string[]
+    mappingError: string | null
     error: string | null
     clusterResults: Dict<number> | null
     transmissionGraph: TransmissionGraphData | null

@@ -31,7 +31,7 @@ The tabs, in the order of `tabs` in `www/src/App.vue`, with their pages under
 |---|---|---|
 | Assembly | `AssemblyPage.vue` | `sparrowhawk-asm` |
 | Mapping, Alignment | `MappingAlignmentPage.vue` (one page, two tabs) | `ska.rust` |
-| Transmission | `TransmissionPage.vue` | `ska.rust` (`ska_cluster`, run in the ska worker) |
+| Transmission | `TransmissionPage.vue` | `ska.rust` (`ska_cluster`, in its own ska worker) |
 | Clustering | `MandrakePage.vue` | `mandrake` |
 | Taxonomic ID | `TaxonomicIDPage.vue` | `sketchlib.rust` |
 | Gene calling | `GeneCallingPage.vue` | `orphos-bridge` (its driver also loads `sparrowhawk-amr`) |
@@ -354,8 +354,8 @@ sketchlib), so the same `log::info!` lines work in the CLI and in the browser. U
 ## Workers
 
 Drivers and workers live in `www/src/workers/`. Most tools have a driver class
-plus a `*.worker.ts`: `Assembler`, `Mapper` (mapping, alignment and
-transmission), `Sketcher`, `Caller` (gene calling), `Depleter` (host
+plus a `*.worker.ts`: `Assembler`, `Mapper` (one worker each for
+mapping, alignment and transmission), `Sketcher`, `Caller` (gene calling), `Depleter` (host
 depletion), `AmrDetector` and `Embedder`. The exceptions:
 
 - `AlignmentExtractor.worker.ts` has no driver; `processQueryAlign` spawns a
@@ -383,8 +383,10 @@ visitor compiles only the wasm modules of the tabs they open. Pools start with
 their `init<Tool>Workers` action (gene calling and taxonomic ID with four
 workers, AMR and Embed proteins with one); Taxonomic ID and Gene calling have a
 threads slider that respawns their pool. The single workers start with
-`spawnAssemblerWorker` (which also re-spawns it after a crash), `spawnSkaWorker`
-(shared by Mapping, Alignment and Transmission), and `spawnDeaconWorker`.
+`spawnAssemblerWorker` (which also re-spawns it after a crash),
+`spawnSkaWorker(role)` (Mapping, Alignment and Transmission each have their own),
+and `spawnDeaconWorker`. Clearing a tab mid-run replaces its workers
+(`retireWorker` in `store/actions.ts`), so the run really stops.
 
 Workers that may load a wasm64 package report which build ran: they are wrapped
 with `observeWasmRuntime()` (`www/src/wasm/runtime.ts`), which commits
@@ -407,7 +409,9 @@ Per-tool results are `allResults_<tool>`; assembly's is the unsuffixed
 `allResults`, for historical reasons. Other fields worth knowing: `workerState`
 (every worker and pool), `wasmRuntimeStatus` (which build each module loaded),
 `errors` and `errorMessage` (the assembler's), `gpuAdapters`, and
-`processingState`.
+`processingState`. `uploads` holds what each tab's drop zone received, so file
+lists survive tab switches; pages bind to it with `useUploads()`
+(`store/uploads.ts`).
 
 Mutations mix `SCREAMING_SNAKE` (worker handles, `SET_WORKER*`) with
 `camelCase` (results). Actions `postMessage` and mostly assign

@@ -356,6 +356,8 @@ export class Mapper {
     }
 
     resetAll(): void {
+        // Free, not just drop: wasm memory is released only through free().
+        this.SkaData?.free();
         this.SkaData = null;
         this.AlignData?.free();
         this.AlignData = null;

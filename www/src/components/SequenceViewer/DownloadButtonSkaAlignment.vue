@@ -80,9 +80,9 @@ export default defineComponent({
     hasDistancesGzip(): boolean { return (this.result?.distances_csv_gzip?.byteLength ?? 0) > 0; },
     downloadError(): string { return this.saveError || this.result?.alignmentDownloadError || ""; },
     isBusy(): boolean {
+      // The alignment's own work only: Mapping and Transmission have their own ska workers.
       const p = this.store.state.processingState;
-      return p.isAligning || p.isObtainingAlignment || p.isClustering ||
-        p.isTransmissionStandaloneClustering || p.isIndexingRef || p.isMapping;
+      return p.isAligning || p.isObtainingAlignment || p.isClustering;
     },
   },
   watch: {
