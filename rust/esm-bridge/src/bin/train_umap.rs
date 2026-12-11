@@ -37,6 +37,8 @@ mod native {
         Fit(FitArgs),
         /// Score an existing encoder on the same split `fit` would use, without retraining.
         Eval(EvalArgs),
+        /// Embed and project a sample of UniProt entries: the reference map the site draws.
+        Reference(ReferenceArgs),
     }
 
     #[derive(Parser, Debug)]
@@ -114,6 +116,71 @@ mod native {
         /// Fit on the CPU rather than the GPU.
         #[arg(long)]
         cpu: bool,
+    }
+
+    #[derive(Parser, Debug)]
+    struct ReferenceArgs {
+        /// UniProt flat file (uniprot_sprot.dat), decompressed; "-" reads it from standard
+        /// input, so it can be streamed from zcat without unpacking it to disk.
+        #[arg(long)]
+        dat: PathBuf,
+
+        #[arg(long, default_value = "model/generated/esm2_t6_8M_UR50D.bpk")]
+        weights: PathBuf,
+
+        /// The encoder the site ships: the map is meaningful only with the same one.
+        #[arg(long, default_value = "model/generated/esm2_umap_encoder.bpk")]
+        encoder: PathBuf,
+
+        #[arg(long, default_value_t = 10_000)]
+        sample: usize,
+
+        #[arg(long, default_value_t = 42)]
+        seed: u64,
+
+        /// Same truncation the browser applies.
+        #[arg(long, default_value_t = 1022)]
+        max_len: usize,
+
+        #[arg(long, default_value = "model/generated/esm2_swissprot_reference.json")]
+        out: PathBuf,
+
+        /// Embed on the CPU rather than the GPU.
+        #[arg(long)]
+        cpu: bool,
+    }
+
+    /// The top-level EC classes, in EC order; the last is for entries with no EC number.
+    const EC_CLASSES: [&str; 8] = [
+        "Oxidoreductases",
+        "Transferases",
+        "Hydrolases",
+        "Lyases",
+        "Isomerases",
+        "Ligases",
+        "Translocases",
+        "No EC number",
+    ];
+
+    struct UniprotEntry {
+        accession: String,
+        name: String,
+        organism: String,
+        ec: String,
+        seq: Vec<u8>,
+    }
+
+    /// What the site draws behind the user's proteins. Parallel arrays keep the JSON small.
+    #[derive(serde::Serialize)]
+    struct ReferenceMap {
+        classes: Vec<&'static str>,
+        x: Vec<f32>,
+        y: Vec<f32>,
+        accession: Vec<String>,
+        name: Vec<String>,
+        organism: Vec<String>,
+        ec: Vec<String>,
+        class: Vec<u8>,
     }
 
     // struct for reading the input data set (as fasta file with aminoacid sequences)
@@ -393,6 +460,7 @@ mod native {
             Command::Embed(args) => embed(args),
             Command::Fit(args) => fit(args),
             Command::Eval(args) => eval_encoder(args),
+            Command::Reference(args) => reference(args),
         };
         if let Err(e) = result {
             eprintln!("{e}");
@@ -631,6 +699,247 @@ mod native {
             fs::metadata(&args.out).map(|m| m.len()).unwrap_or(0)
         );
         Ok(())
+    }
+
+    /// The fields of one flat-file entry the map needs, gathered line by line.
+    #[derive(Default)]
+    struct DatEntry {
+        accession: String,
+        name: String,
+        organism: String,
+        ec: Vec<String>,
+        seq: Vec<u8>,
+    }
+
+    /// Read UniProt's flat-file format: two-letter line codes in columns 1-2, the content from
+    /// column 6, entries ending with "//".
+    fn read_uniprot_dat(reader: impl BufRead) -> Result<Vec<UniprotEntry>, String> {
+        let mut out = Vec::new();
+        let mut e = DatEntry::default();
+        for (i, line) in reader.lines().enumerate() {
+            let line = line.map_err(|err| format!("line {}: {err}", i + 1))?;
+            if line == "//" {
+                let done = std::mem::take(&mut e);
+                if done.accession.is_empty() || done.seq.is_empty() {
+                    return Err(format!(
+                        "the entry ending at line {} has no accession or sequence",
+                        i + 1
+                    ));
+                }
+                out.push(UniprotEntry {
+                    accession: done.accession,
+                    name: truncate_chars(&done.name, 80),
+                    organism: truncate_chars(done.organism.trim_end_matches('.'), 60),
+                    ec: done.ec.join("; "),
+                    seq: done.seq,
+                });
+                continue;
+            }
+            // Columns 1-5 are ASCII by the format, so this never splits a character.
+            let (code, rest) = line.split_at(line.len().min(5));
+            match code.trim_end() {
+                // The first accession is the primary one; later ones are merged entries.
+                "AC" if e.accession.is_empty() => {
+                    e.accession = rest.split(';').next().unwrap_or("").trim().to_string();
+                }
+                "DE" => {
+                    // Unindented: the entry's own name, not a domain's under "Includes:".
+                    if let Some(full) = rest.strip_prefix("RecName: Full=") {
+                        if e.name.is_empty() {
+                            e.name = strip_evidence(full).to_string();
+                        }
+                    } else if let Some(ec) = rest.trim_start().strip_prefix("EC=") {
+                        e.ec.push(strip_evidence(ec).to_string());
+                    }
+                }
+                // Wraps over several lines.
+                "OS" => {
+                    if !e.organism.is_empty() {
+                        e.organism.push(' ');
+                    }
+                    e.organism.push_str(rest.trim());
+                }
+                // Sequence lines: residues in blocks of ten, separated by spaces.
+                "" => e
+                    .seq
+                    .extend(line.bytes().filter(|b| b.is_ascii_alphabetic())),
+                _ => {}
+            }
+        }
+        if out.is_empty() {
+            return Err("the flat file holds no entries".into());
+        }
+        Ok(out)
+    }
+
+    /// "Helicase {ECO:0000305};" is "Helicase": drop the evidence tag and the closing ";".
+    fn strip_evidence(value: &str) -> &str {
+        let value = value.trim_end().trim_end_matches(';');
+        value.split(" {").next().unwrap_or(value).trim()
+    }
+
+    fn truncate_chars(s: &str, max: usize) -> String {
+        match s.char_indices().nth(max) {
+            Some((i, _)) => format!("{}…", &s[..i]),
+            None => s.to_string(),
+        }
+    }
+
+    /// Index into [`EC_CLASSES`], from the first EC number's first digit: "2.7.7.6; 3.1.-.-" is 1.
+    fn ec_class(ec: &str) -> u8 {
+        match ec.trim().as_bytes().first() {
+            Some(d @ b'1'..=b'7') => d - b'1',
+            _ => 7,
+        }
+    }
+
+    fn reference(args: ReferenceArgs) -> Result<(), String> {
+        let entries = if args.dat.as_os_str() == "-" {
+            read_uniprot_dat(std::io::stdin().lock())?
+        } else {
+            let file = File::open(&args.dat).map_err(|e| format!("{}: {e}", args.dat.display()))?;
+            read_uniprot_dat(BufReader::new(file))?
+        };
+        let total = entries.len();
+
+        // Uniform over every entry, and the same sample again for the same seed.
+        let keep: HashSet<usize> = shuffled_indices(total, args.seed)
+            .into_iter()
+            .take(args.sample)
+            .collect();
+        let sample: Vec<UniprotEntry> = entries
+            .into_iter()
+            .enumerate()
+            .filter(|(i, _)| keep.contains(i))
+            .map(|(_, e)| e)
+            .collect();
+        println!("sampled {} of {total} entries", sample.len());
+
+        let weights = fs::read(&args.weights)
+            .map_err(|e| format!("could not read {}: {e}", args.weights.display()))?;
+        let mut embedder = if args.cpu {
+            Embedder::new_cpu(weights)
+        } else {
+            pollster::block_on(Embedder::new_gpu(weights, None, false))
+        };
+        let encoder = fs::read(&args.encoder)
+            .map_err(|e| format!("could not read {}: {e}", args.encoder.display()))?;
+        embedder.set_encoder(encoder)?;
+
+        let records: Vec<fasta::Record> = sample
+            .iter()
+            .map(|e| fasta::Record {
+                id: e.accession.clone(),
+                desc: String::new(),
+                seq: e.seq.clone(),
+            })
+            .collect();
+        let started = Instant::now();
+        let (vectors, meta) = pollster::block_on(embedder.embed_records(
+            &records,
+            args.max_len,
+            BatchPolicy::Auto,
+            |_, _| {},
+        ));
+        if meta.n != sample.len() {
+            return Err(format!(
+                "embedded {} proteins, expected {}",
+                meta.n,
+                sample.len()
+            ));
+        }
+        // The browser's own path: the same encoder, on the CPU.
+        let coords = embedder.project(&vectors);
+        println!(
+            "embedded and projected in {:.1} s",
+            started.elapsed().as_secs_f32()
+        );
+
+        // Three decimals: far below a pixel on the plot, and a third of the JSON's digits.
+        let round = |v: f32| (v * 1000.0).round() / 1000.0;
+        let mut map = ReferenceMap {
+            classes: EC_CLASSES.to_vec(),
+            x: coords.iter().step_by(2).map(|&v| round(v)).collect(),
+            y: coords
+                .iter()
+                .skip(1)
+                .step_by(2)
+                .map(|&v| round(v))
+                .collect(),
+            accession: Vec::with_capacity(sample.len()),
+            name: Vec::with_capacity(sample.len()),
+            organism: Vec::with_capacity(sample.len()),
+            ec: Vec::with_capacity(sample.len()),
+            class: Vec::with_capacity(sample.len()),
+        };
+        for e in sample {
+            map.class.push(ec_class(&e.ec));
+            map.accession.push(e.accession);
+            map.name.push(e.name);
+            map.organism.push(e.organism);
+            map.ec.push(e.ec);
+        }
+
+        if let Some(parent) = args.out.parent() {
+            let _ = fs::create_dir_all(parent);
+        }
+        let json = serde_json::to_vec(&map).map_err(|e| e.to_string())?;
+        fs::write(&args.out, &json).map_err(|e| format!("{}: {e}", args.out.display()))?;
+        println!("wrote {} ({} bytes)", args.out.display(), json.len());
+        println!("next: scripts/stage_reference.sh");
+        Ok(())
+    }
+
+    #[cfg(test)]
+    mod tests {
+        use super::*;
+
+        // concat!, not "\" continuations: those would eat the sequence line's indentation.
+        const ENTRY: &str = concat!(
+            "ID   TEST_ECOLI   Reviewed;   12 AA.\n",
+            "AC   P12345; Q99999;\n",
+            "DE   RecName: Full=Replication protein {ECO:0000305};\n",
+            "DE   Includes:\n",
+            "DE     RecName: Full=Helicase;\n",
+            "DE              EC=3.6.4.- {ECO:0000255|HAMAP-Rule:MF_00001};\n",
+            "DE   Includes:\n",
+            "DE     RecName: Full=Methyltransferase;\n",
+            "DE              EC=2.1.1.-;\n",
+            "OS   African swine fever virus (isolate Tick/South Africa/Pretoriuskop Pr4/1996)\n",
+            "OS   (ASFV).\n",
+            "SQ   SEQUENCE   12 AA;  1234 MW;  0 CRC64;\n",
+            "     MAFSAEDVLK EY\n",
+            "//\n",
+        );
+
+        #[test]
+        fn reads_a_flat_file_entry() {
+            let e = &read_uniprot_dat(ENTRY.as_bytes()).unwrap()[0];
+            assert_eq!(e.accession, "P12345");
+            assert_eq!(e.name, "Replication protein");
+            assert_eq!(e.ec, "3.6.4.-; 2.1.1.-");
+            assert_eq!(ec_class(&e.ec), 2);
+            assert!(e.organism.starts_with("African swine fever virus (isolate"));
+            assert_eq!(e.seq, b"MAFSAEDVLKEY");
+        }
+
+        #[test]
+        fn an_entry_without_a_sequence_is_an_error() {
+            assert!(read_uniprot_dat("AC   P1;\n//\n".as_bytes()).is_err());
+        }
+
+        #[test]
+        fn ec_classes() {
+            assert_eq!(ec_class("1.1.1.1"), 0);
+            assert_eq!(ec_class("7.1.1.2"), 6);
+            assert_eq!(ec_class(""), 7);
+        }
+
+        #[test]
+        fn truncates_on_character_boundaries() {
+            assert_eq!(truncate_chars("αβγ", 2), "αβ…");
+            assert_eq!(truncate_chars("ab", 2), "ab");
+        }
     }
 }
 

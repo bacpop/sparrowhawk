@@ -7,6 +7,7 @@ Protein embeddings are fixed-length numerical vectors, produced by a protein lan
 - Each protein gets one 320-dimensional vector, averaged over its residues, downloadable as TSV.
 - Proteins longer than 1,022 residues (the model's limit) are truncated to their first 1,022 residues, and flagged in the table and the TSV.
 - Each protein is also placed on a two-dimensional map, coloured by length, by a small network trained offline to reproduce a UMAP layout. Read it only as "these proteins are near those": the distance between groups, and how tight or large a group looks, carry no meaning.
+- Behind your proteins, the map shows 10,000 reviewed proteins sampled at random from SwissProt, placed by the same model and coloured by enzyme class (the first digit of their EC number). Hover over one to see its accession, name, organism, and EC number; click a class in the legend to hide it.
 - The first use downloads the embedding engine (about 11 MB) and the model (about 14 MB).
 
 ## Parameters

@@ -219,11 +219,16 @@
           </Button>
         </div>
 
-        <div v-if="hasProjection" class="px-6 mt-4">
+        <div v-if="showScatter" class="px-6 mt-4">
+          <p v-if="!hasProjection" class="text-sm text-gray-500 mb-2">
+            {{ swissprotReference.x.length.toLocaleString() }} SwissProt proteins, coloured by enzyme class.
+            Embed a file to place your proteins among them.
+          </p>
           <EmbeddingScatter
-            :coords="esmResult.coords"
-            :ids="esmResult.ids"
-            :lengths="esmResult.lengths"
+            :coords="esmResult?.coords"
+            :ids="esmResult?.ids"
+            :lengths="esmResult?.lengths"
+            :reference="swissprotReference"
           />
         </div>
 
@@ -239,7 +244,7 @@
 </template>
 
 <script lang="ts">
-import { defineComponent, ref, Ref, computed, onMounted, watch } from "vue";
+import { defineComponent, ref, Ref, computed, onMounted, watch, shallowRef } from "vue";
 import { useStore } from "vuex";
 import { useUploads } from "@/store/uploads";
 import { useDropzone } from "vue3-dropzone";
@@ -253,6 +258,7 @@ import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/comp
 import ProteinEmbeddingsHelpCollapsible from "@/components/help/ProteinEmbeddingsHelpCollapsible.vue";
 import DataTable from "@/components/pages/taxonomic-id/DataTable.vue";
 import EmbeddingScatter from "@/components/pages/protein-embeddings/EmbeddingScatter.vue";
+import { loadSwissprotReference, SwissprotReference } from "@/components/pages/protein-embeddings/swissprotReference";
 import { columns, ProteinEmbeddingRow } from "@/components/pages/protein-embeddings/columns";
 import { GpuAdapterInfo, ProteinEmbeddingResult } from "@/types";
 import { formatDuration, proteinFastaExtensionsWithDotAndCompressList, regExpForAnyProteinFasta } from "@/utils";
@@ -306,9 +312,16 @@ export default defineComponent({
     const { embedFile, resetAllResults_esm, initEmbedderWorkers, listGpuAdapters } = useActions(["embedFile", "resetAllResults_esm", "initEmbedderWorkers", "listGpuAdapters"]);
     const { allResults_esm } = useState(["allResults_esm"]) as any;
 
+    // Shallow: the arrays are replaced whole, never edited, and 10,000 reactive proxies would cost for nothing.
+    const swissprotReference = shallowRef<SwissprotReference | null>(null);
+
     // As on every tab, the embedder worker starts on the page's first visit; its wasm module
     // is an order of magnitude larger than the others.
     onMounted(async () => {
+      // Not awaited: the map arrives when it arrives, and without it the plot shows the user's proteins alone.
+      loadSwissprotReference()
+        .then((r) => { swissprotReference.value = r; })
+        .catch((error) => console.error("Could not load the SwissProt reference map", error));
       gpuSupported.value = isWebGpuAvailable();
       if (!store.state.workerState.workers_esm.length) {
         initEmbedderWorkers(1);
@@ -390,6 +403,8 @@ export default defineComponent({
     );
 
     const hasProjection = computed<boolean>(() => (esmResult.value?.coords?.length ?? 0) > 0);
+    // From the start: SwissProt alone before any upload, the user's proteins on top after.
+    const showScatter = computed<boolean>(() => hasProjection.value || swissprotReference.value !== null);
 
     // Every protein: `DataTable` does not virtualise, so a large proteome is slow to render.
     const tableData = computed<ProteinEmbeddingRow[]>(() => {
@@ -502,6 +517,8 @@ export default defineComponent({
       summaryLine,
       esmResult,
       hasProjection,
+      showScatter,
+      swissprotReference,
       downloadTsv,
       allResults_esm,
       store,

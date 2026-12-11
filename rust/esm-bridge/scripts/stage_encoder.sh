@@ -3,6 +3,9 @@
 #
 # Produce the input first with `train_umap embed`, scripts/umap_coords.py, then
 # `train_umap fit`. Roughly 460 KB raw.
+#
+# Then rebuild the SwissProt reference map (scripts/stage_reference.sh): it is drawn
+# with this encoder, and a stale one puts SwissProt in the wrong places.
 
 set -euo pipefail
 cd "$(dirname "$0")/.."

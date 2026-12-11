@@ -44,6 +44,13 @@
               tight or large a group looks, carry no meaning at all.
             </p>
 
+            <p>
+              Behind your proteins, the map shows 10,000 reviewed proteins sampled at random
+              from SwissProt, placed by the same model and coloured by enzyme class (the first
+              digit of their EC number). Hover over one to see what it is; click a class in the
+              legend to hide it.
+            </p>
+
             <div>
               <p class="font-medium text-gray-900 mb-2">Example record and files</p>
               <p class="text-sm">
